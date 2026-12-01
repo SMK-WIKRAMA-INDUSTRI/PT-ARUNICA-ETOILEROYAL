@@ -56,7 +56,11 @@ export default function Concierge({ open, onClose, lang, onLang, currency, messa
   const [callError, setCallError] = useState('');
   const callStatusRef = useRef('off');
   const callRef = useRef({ socket: null, stream: null, recorder: null, finalText: '', interimText: '', turnEnded: false, keepAliveTimer: null, durationTimer: null, timer: null });
-  useEffect(() => { callStatusRef.current = callStatus; }, [callStatus]);
+  const audioUrlCacheRef = useRef(new Map());
+  const setCallState = (nextStatus) => {
+    callStatusRef.current = nextStatus;
+    setCallStatus(nextStatus);
+  };
   useEffect(() => {
     return () => {
       const d = dictationRef.current;
@@ -271,7 +275,7 @@ export default function Concierge({ open, onClose, lang, onLang, currency, messa
     if (callStatusRef.current === 'off') return clean;
     const audio = new Audio(audioUrl);
     if (onSubtitle) onSubtitle(clean);
-    setCallStatus('speaking');
+    setCallState('speaking');
     await playAudio(audio);
     return clean;
   };
@@ -284,6 +288,9 @@ export default function Concierge({ open, onClose, lang, onLang, currency, messa
 
   const pauseListening = () => {
     const c = callRef.current;
+    c.finalText = '';
+    c.interimText = '';
+    c.turnEnded = false;
     if (c.recorder?.state === 'recording') c.recorder.pause();
   };
 
@@ -293,13 +300,14 @@ export default function Concierge({ open, onClose, lang, onLang, currency, messa
     c.interimText = '';
     c.turnEnded = false;
     if (c.recorder?.state === 'paused') c.recorder.resume();
-    setCallStatus('listening');
+    setCallState('listening');
     setCallTranscript('');
   };
 
   const answerCustomer = async (question) => {
+    if (callStatusRef.current !== 'listening') return;
     pauseListening();
-    setCallStatus('thinking');
+    setCallState('thinking');
     onAppendMessage?.('user', question);
     const history = [
       ...messages.map((m) => ({ role: m.role, content: m.content })),
@@ -382,7 +390,7 @@ export default function Concierge({ open, onClose, lang, onLang, currency, messa
       return;
     }
     setCallError('');
-    setCallStatus('connecting');
+    setCallState('connecting');
     setCallDuration(0);
     const c = callRef.current;
     c.finalText = '';
@@ -390,13 +398,13 @@ export default function Concierge({ open, onClose, lang, onLang, currency, messa
     c.turnEnded = false;
     let stream;
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
-    catch { setCallStatus('off'); setCallError(t('micPermissionDenied') || 'Izin mikrofon ditolak.'); return; }
+    catch { setCallState('off'); setCallError(t('micPermissionDenied') || 'Izin mikrofon ditolak.'); return; }
     c.stream = stream;
     let socket;
     try { socket = await openDeepgramSocket(apiKey); }
     catch (e) {
       stream.getTracks().forEach((tr) => tr.stop());
-      setCallStatus('off');
+      setCallState('off');
       setCallError(e.message);
       return;
     }
@@ -408,20 +416,20 @@ export default function Concierge({ open, onClose, lang, onLang, currency, messa
       if (callStatusRef.current !== 'off') endCall(t('deepgramDisconnected') || 'Sambungan ke Deepgram terputus.');
     });
     recorder.addEventListener('dataavailable', (event) => {
-      if (event.data.size > 0 && socket.readyState === WebSocket.OPEN) socket.send(event.data);
+      if (event.data.size > 0 && socket.readyState === WebSocket.OPEN && callStatusRef.current === 'listening') socket.send(event.data);
     });
     recorder.start(250);
+    pauseListening();
     c.keepAliveTimer = setInterval(() => {
       if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'KeepAlive' }));
     }, 5000);
     c.durationTimer = setInterval(() => setCallDuration((d) => d + 1), 1000);
     c.timer = setTimeout(() => endCall(), MAX_CALL_SECONDS * 1000);
-    setCallStatus('listening');
+    setCallState('speaking');
     // greeting
     const greeting = buildGreeting();
     onAppendMessage?.('assistant', greeting);
     await agentSays(greeting, (content) => { setCallTranscript(content); onUpdateAssistantMessage?.(content); });
-    if (callStatusRef.current !== 'off') resumeListening();
   };
 
   const endCall = (errorMsg) => {
@@ -433,7 +441,7 @@ export default function Concierge({ open, onClose, lang, onLang, currency, messa
     if (c.stream) c.stream.getTracks().forEach((tr) => tr.stop());
     if (c.socket && c.socket.readyState === WebSocket.OPEN) { try { c.socket.close(); } catch { /* ignore */ } }
     c.socket = null; c.stream = null; c.recorder = null;
-    setCallStatus('off');
+    setCallState('off');
     setCallTranscript('');
     if (errorMsg) setCallError(errorMsg);
   };
