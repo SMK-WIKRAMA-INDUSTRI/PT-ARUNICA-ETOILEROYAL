@@ -73,8 +73,6 @@ export default function Concierge({ open, onClose, lang, onLang, currency, messa
   useDialog({ open, onClose, containerRef: panelRef, initialRef: inputRef, trap: true });
 
   // Every hook must run before this early return (rules of hooks).
-  const audioUrlCacheRef = useRef(new Map());
-
   if (!open) return null;
 
   const quickPrompts = [t('quick1'), t('quick2'), t('quick3'), t('quick4')];
