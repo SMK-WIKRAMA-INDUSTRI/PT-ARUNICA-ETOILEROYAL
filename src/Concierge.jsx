@@ -30,15 +30,16 @@ const CHECKING_DELAY_MS = 1000;
 const STILL_CHECKING_DELAY_MS = 6000;
 const DEEPGRAM_SPEAK_URL = 'https://api.deepgram.com/v2/speak?model=flux-fitri-id&encoding=mp3';
 const MAX_CALL_SECONDS = 300;
-import { LANGUAGES, useI18n } from './i18n.jsx';
+import { useI18n } from './i18n.jsx';
 import { askConcierge } from './concierge.js';
-import { imageFallbackUrl, imageFor } from './foodImages.js';
-import { useCatalog } from './lib/catalog.jsx';
 import { useDialog } from './hooks.js';
+import ChatHeader from './components/concierge/ChatHeader.jsx';
+import ChatMessage from './components/concierge/ChatMessage.jsx';
+import QuickPrompt from './components/concierge/QuickPrompt.jsx';
+import ChatInput from './components/concierge/ChatInput.jsx';
 
 export default function Concierge({ open, onClose, lang, onLang, currency, messages, typing, error, providerLabel, onSend, onAppendMessage, onUpdateAssistantMessage, onPickDish, onAddDish }) {
-  const { t, fmt } = useI18n();
-  const { products, localizeDish } = useCatalog();
+  const { t } = useI18n();
   const panelRef = useRef(null);
   const inputRef = useRef(null);
   const endRef = useRef(null);
@@ -451,136 +452,77 @@ export default function Concierge({ open, onClose, lang, onLang, currency, messa
 
   return (
     <section ref={panelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="ÉTOILE AI Sommelier" className="concierge">
-      <header className="concierge-head">
-        <div className="concierge-identity">
-          <div className="sommelier-mark" aria-hidden="true"><span>✦</span></div>
-          <div>
-            <p className="concierge-kicker">ÉTOILE ROYALE · AI SOMMELIER</p>
-            <h2 className="concierge-title">{t('chatTitle')}</h2>
-            <p className="concierge-sub">{providerLabel}</p>
-          </div>
-        </div>
-        <div className="concierge-tools">
-          {LANGUAGES.map((l) => (
-            <button key={l.code} type="button" className="btn btn-quiet btn-sm" aria-pressed={lang === l.code} onClick={() => onLang(l.code)}>
-              {l.short}
-            </button>
-          ))}
-          <button type="button" className={`btn btn-quiet btn-sm ${callStatus !== 'off' ? 'is-active' : ''}`} onClick={handlePhone} aria-label="Telepon" title="Telepon">
-            {callStatus !== 'off' ? '📞' : '☎'}
-          </button>
-          <button type="button" className="btn btn-quiet btn-sm" onClick={onClose}>
-            {t('close')}
-          </button>
-        </div>
-      </header>
+      <ChatHeader
+        lang={lang}
+        onLang={onLang}
+        providerLabel={providerLabel}
+        callStatus={callStatus}
+        onPhone={handlePhone}
+        onClose={onClose}
+      />
 
       {callStatus !== 'off' && (
         <div className="call-bar" role="status" aria-live="polite">
-          <div className="call-status-text">
-            <strong>{callStatus === 'connecting' ? 'Menghubungkan…' : callStatus === 'listening' ? 'Mendengarkan…' : callStatus === 'thinking' ? 'Berpikir…' : 'Berbicara…'}</strong>
-            <span>{callTranscript || (callStatus === 'listening' ? 'Silakan bicara.' : '')}</span>
+          <div className="concierge-composer-inner call-bar-inner">
+            <div className="call-status-text">
+              <strong>{callStatus === 'connecting' ? 'Menghubungkan…' : callStatus === 'listening' ? 'Mendengarkan…' : callStatus === 'thinking' ? 'Berpikir…' : 'Berbicara…'}</strong>
+              <span>{callTranscript || (callStatus === 'listening' ? 'Silakan bicara.' : '')}</span>
+            </div>
+            <div className="call-meta">
+              <span>{Math.floor(callDuration / 60)}:{String(callDuration % 60).padStart(2, '0')}</span>
+              <button type="button" className="concierge-action-btn concierge-action-primary" onClick={() => endCall()}>Akhiri panggilan</button>
+            </div>
           </div>
-          <div className="call-meta">
-            <span>{Math.floor(callDuration / 60)}:{String(callDuration % 60).padStart(2, '0')}</span>
-            <button type="button" className="btn btn-primary btn-sm" onClick={() => endCall()}>Akhiri panggilan</button>
-          </div>
-          {callError && <p className="chat-error" role="alert">{callError}</p>}
+          {callError && <p className="concierge-composer-inner chat-error" role="alert">{callError}</p>}
         </div>
       )}
 
       <div className="chat-log" role="log" aria-live="polite" aria-label="Conversation">
-        {messages.map((m, i) => (
-          <div key={i} className={`msg msg-${m.role}`}>
-            <p>{m.content}</p>
-            {m.role === 'assistant' && m.recommendedIds?.length > 0 && (
-              <div className="recommendation-grid">
-                {m.recommendedIds.slice(0, 3).map((id) => {
-                  const dish = localizeDish(products.find((d) => d.id === id), lang, currency);
-                  return dish?.name ? (
-                    <article key={id} className="recommendation-card">
-                      <div className="recommendation-image">
-                        <img
-                          src={imageFor(dish, 0, 800)}
-                          alt={dish.name} width="800" height="600" loading="lazy"
-                          onError={(event) => { event.currentTarget.src = imageFallbackUrl(); }}
-                        />
-                      </div>
-                      <div className="recommendation-copy">
-                        <div className="recommendation-title"><h3>{dish.name}</h3><b>{fmt(dish.price)}</b></div>
-                        <p>{dish.flavorProfile}</p>
-                        <span className="recommendation-temp">{t('bestAt')} · {dish.recommendedTemp}</span>
-                      </div>
-                      <div className="recommendation-actions">
-                        <button type="button" className="btn btn-quiet btn-sm" onClick={() => onPickDish(dish)}>{t('explore')}</button>
-                        <button type="button" className="btn btn-primary btn-sm" onClick={() => onAddDish(dish)}>{t('addToReservation')}</button>
-                      </div>
-                    </article>
-                  ) : null;
-                })}
-              </div>
-            )}
-          </div>
-        ))}
-        {typing && <p className="chat-status"><span className="typing-orbit" aria-hidden="true"><i /><i /><i /></span>{t('typing')}</p>}
-        {error && (
-          <p className="chat-error" role="alert">
-            {error} {t('errorSuffix')}
-          </p>
-        )}
-        <div ref={endRef} />
+        <div className="chat-log-inner">
+          {messages.map((m, i) => (
+            <ChatMessage
+              key={i}
+              message={m}
+              lang={lang}
+              currency={currency}
+              onPickDish={onPickDish}
+              onAddDish={onAddDish}
+            />
+          ))}
+          {typing && (
+            <p className="chat-status">
+              <span className="typing-orbit" aria-hidden="true"><i /><i /><i /></span>
+              {t('typing')}
+            </p>
+          )}
+          {error && (
+            <p className="chat-error" role="alert">
+              {error} {t('errorSuffix')}
+            </p>
+          )}
+          <div ref={endRef} />
+        </div>
       </div>
 
       {callStatus === 'off' && (
-        <div className="quick-prompts">
-          {quickPrompts.map((q) => (
-            <button key={q} type="button" className="chip" disabled={typing} onClick={() => onSend(q)}>
-              {q}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {callStatus === 'off' && (
-      <form ref={formRef} className="chat-form" onSubmit={submit}>
-        <label htmlFor="concierge-input" className="sr-only">{t('messageLabel')}</label>
-        <input
-          id="concierge-input"
-          ref={inputRef}
-          type="text"
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          placeholder={t('placeholder')}
-          autoComplete="off"
-          readOnly={voiceStatus === 'recording' || voiceStatus === 'transcribing'}
-        />
-        <button
-          type="button"
-          className="btn btn-quiet btn-sm mic-btn"
-          style={{ padding: '0.45rem', minWidth: 'unset' }}
-          onClick={handleMic}
-          disabled={voiceStatus === 'connecting' || voiceStatus === 'transcribing' || typing}
-          aria-label={voiceStatus === 'recording' ? 'Stop recording' : 'Record voice'}
-          title={voiceStatus === 'recording' ? 'Stop' : 'Mic'}
-        >
-         {voiceStatus === 'recording' ? (
-            <svg aria-hidden="true" viewBox="0 0 24 24" width="26" height="26" style={{ width: 26, height: 26 }} fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2" /></svg>
-          ) : (
-            <svg aria-hidden="true" viewBox="0 0 24 24" width="26" height="26" style={{ width: 26, height: 26 }} fill="none" stroke="currentColor" strokeWidth="2.2"><rect x="9" y="2.5" width="6" height="12" rx="3" /><path d="M5 11.5a7 7 0 0 0 14 0M12 18.5V22M8 22h8" /></svg>
-          )}
-        </button>
-        <button type="submit" className="btn btn-primary" disabled={typing || !draft.trim() || voiceStatus === 'recording'}>
-          {t('send')}
-        </button>
-      </form>
-      )}
-
-      {(voiceStatus !== 'idle' || voiceError) && (
-        <p className="chat-status" role="status" aria-live="polite">
-          {voiceError || (voiceStatus === 'connecting' ? (t('voiceConnecting') || 'Menyambungkan ke Deepgram…')
-            : voiceStatus === 'recording' ? (t('voiceRecording') || 'Merekam… tekan mic untuk berhenti.')
-            : voiceStatus === 'transcribing' ? (t('voiceTranscribing') || 'Menunggu teks terakhir…') : '')}
-        </p>
+        <>
+          <QuickPrompt
+            prompts={quickPrompts}
+            disabled={typing}
+            onSelect={onSend}
+          />
+          <ChatInput
+            formRef={formRef}
+            inputRef={inputRef}
+            draft={draft}
+            onDraftChange={setDraft}
+            onSubmit={submit}
+            onMic={handleMic}
+            typing={typing}
+            voiceStatus={voiceStatus}
+            voiceError={voiceError}
+          />
+        </>
       )}
     </section>
   );
