@@ -495,17 +495,16 @@ export default function Concierge({ open, onClose, lang, onLang, currency, messa
             <p>{m.content}</p>
             {m.role === 'assistant' && m.recommendedIds?.length > 0 && (
               <div className="recommendation-grid">
-                {m.recommendedIds.slice(0, 3).map((id, recommendationIndex) => {
+                {m.recommendedIds.slice(0, 3).map((id) => {
                   const dish = localizeDish(products.find((d) => d.id === id), lang, currency);
                   return dish?.name ? (
                     <article key={id} className="recommendation-card">
                       <div className="recommendation-image">
                         <img
-                          src={imageFor(dish, recommendationIndex)}
-                          alt="" width="420" height="280" loading="lazy"
+                          src={imageFor(dish, 0, 800)}
+                          alt={dish.name} width="800" height="600" loading="lazy"
                           onError={(event) => { event.currentTarget.src = imageFallbackUrl(); }}
                         />
-                        <span>{t('chefTable')} · 0{recommendationIndex + 1}</span>
                       </div>
                       <div className="recommendation-copy">
                         <div className="recommendation-title"><h3>{dish.name}</h3><b>{fmt(dish.price)}</b></div>
