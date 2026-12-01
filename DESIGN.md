@@ -2,26 +2,36 @@
 
 Purpose: a fine-dining steakhouse in Luxembourg City. The page has one job: let a guest see the dishes, pick one, and request a table. Everything serves that.
 
-## Palette (2 core + neutral + 1 accent)
-- Ivory `#F6F1E8` base, near-black ink `#1B1613`, warm stone neutrals for panels and lines. This is the colour of a printed carte and of the Carrara marble in the hero.
-- Accent: oxblood `#7A1F2B` (`#D9788A` in dark theme). Used for the primary action, the current-section marker, focus rings and the 3D selection ring. Nowhere else.
-- Brass appears only as a material inside the 3D scene (plate rims, cloche), never as a UI colour.
-- Theme: light by default, with a working dark toggle that follows the system setting. No fixed dark mode: the restaurant has no reason to force one.
+## Theme
+- Light only. The site is an ivory-and-gold room; there is no dark mode and no theme toggle.
+- References: a parallax food site (floating ingredients, a large rotating plate) for the hero and scroll motion, and a rotating plate wheel for the menu.
+
+## Palette (tokens in `src/styles.css`)
+- Ivory `#FBF8F2` base, champagne `#F5EEE3` for alternating bands, `#EFE4D3` for deep panels, white cards.
+- Espresso ink `#1E1915` for text and for the few dark accents (cart bag, selected chips, user chat bubbles).
+- Champagne gold is the single accent: `#D8B878` to `#B8904F` gradient on primary buttons (espresso text on gold, 5.9:1 or better), `#8A6631` for gold text, eyebrows, prices and focus rings.
 
 ## Type
-- Newsreader (serif) for names, headings and prices: the voice of a printed menu.
-- Hanken Grotesk for UI and body text. Both are self-hosted through Fontsource (no third-party requests).
-- Sentence case labels, no wide-tracked uppercase.
+- Newsreader (serif, upright and italic) for headings, dish names, prices and quotes. Italic gold marks the one emphasised word in a headline.
+- Hanken Grotesk for UI and body text. Small wide-tracked uppercase is used only for eyebrows and labels.
+- Both are self-hosted through Fontsource.
 
 ## Shape, depth, motion
-- Radius 4px everywhere. One exception: the hero "Reserve a table" button is a pill, as the single most important action.
-- Flat surfaces with 1px lines. Shadow only on the two overlays (dish dialog, concierge panel).
-- No glass, glow, gradients, grid textures, decorative emoji or icon library.
-- Motion: none that loops. The 3D table moves only when the guest drags, taps, steps or starts the tour; it renders only while moving. Reduced-motion users get no tour and no easing.
+- Pills for buttons and chips, 14px radius for inputs, 24px for cards; arches on the story photo.
+- Warm, soft shadows (brown-tinted). Thin gold hairlines and a faint paper grain as ornament.
+- Section transitions: every section is a sheet with rounded top corners that slides over the previous one; the section being covered fades to ivory (`--exit`).
+- Parallax: hand-drawn SVG ingredients (`src/components/Garnish.jsx`) float at different depths (`--p` from `useScrollScenes`), the hero plate rotates with scroll and follows the pointer.
+- Menu: the plate wheel spins to the chosen dish; content fades up once on scroll (`data-reveal`).
+- Reduced-motion users get a static page: no parallax, no spin, near-zero transitions.
 
-## Structure
-- Hero is asymmetric (headline and facts, then table and spotlight). The menu is a typographic carte with a full-width flagship tasting menu. Visit is text-heavy and two-column. Reservations is a form beside a live summary. Sections vary in composition and spacing on purpose.
-- No "trusted by", testimonials, feature grid or stat cards: the restaurant has no verified content for them.
+## Structure (one job per section, dishes listed once)
+1. Hero: invitation, Reserve a table + Explore the menu, live opening status, seats.
+2. Menu: category tabs, dish index, plate wheel, one dish in detail with ingredients, portion, pairing, allergens, Add to cart / Book with this dish.
+3. Story: why us (story, four figures, four features). No dishes.
+4. Reservations: form + live summary, private salon offer. The dish appears only as a form field.
+5. Visit: address, directions, hours, dress code, FAQ.
+- A cart dock appears at the bottom once something is in the cart.
+- Removed on purpose: duplicate landing nav/footer, menu teaser, spotlight cards, flipbook, unsourced press quotes.
 
 ## Honesty rules
 - Opening status is computed from the real schedule in Luxembourg time.

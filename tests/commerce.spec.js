@@ -26,8 +26,8 @@ async function signInDemo(page, role) {
   await page.getByRole('button', { name: role === 'admin' ? /Continue as admin/ : /Continue as member/ }).click();
 }
 
-async function addSpotlightToCart(page) {
-  await page.locator('.spotlight').getByRole('button', { name: /Add to cart/ }).click();
+async function addMenuDishToCart(page) {
+  await page.locator('.menu-detail').getByRole('button', { name: /Add to cart/ }).click();
   await expect(page.locator('.cart-badge')).toHaveText('1');
 }
 
@@ -41,7 +41,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('a guest can build a cart and finish a sandbox demo checkout', async ({ page }) => {
-  await addSpotlightToCart(page);
+  await addMenuDishToCart(page);
   await page.locator('.cart-button').click();
   await expect(page.getByRole('dialog', { name: /Your cart/ })).toBeVisible();
 

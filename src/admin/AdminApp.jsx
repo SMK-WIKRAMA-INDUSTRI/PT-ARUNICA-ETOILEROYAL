@@ -6,7 +6,6 @@ import { useAuth } from '../lib/auth.jsx';
 import { useCatalog } from '../lib/catalog.jsx';
 import { fetchAdminBookings, fetchAdminOrders, readLocalBookings, readLocalOrders } from '../lib/orders.js';
 import { navigate } from '../lib/router.js';
-import { useTheme } from '../hooks.js';
 
 const STATUS_LABEL = {
   pending: 'Pending', paid: 'Paid', 'demo-paid': 'Demo paid', failed: 'Failed',
@@ -47,7 +46,6 @@ export default function AdminApp() {
     saveProfile, saveCategory, deleteCategory, saveProduct, deleteProduct,
     localizeDish, makeId
   } = catalog;
-  const [theme, toggleTheme] = useTheme();
 
   const [section, setSection] = useState('overview');
   const [orders, setOrders] = useState([]);
@@ -258,9 +256,6 @@ export default function AdminApp() {
           </div>
           <div className="admin-topbar-actions">
             <span className="admin-source" title={t('storageSource')}>{source === 'supabase' ? 'Supabase' : source === 'demo' ? t('demoData') : 'Local'}</span>
-            <button type="button" className="btn btn-quiet btn-sm" onClick={toggleTheme} aria-pressed={theme === 'dark'}>
-              {theme === 'dark' ? t('light') : t('dark')}
-            </button>
             <button type="button" className="btn btn-quiet btn-sm" onClick={load}>{loading ? '…' : `↻ ${t('refresh')}`}</button>
           </div>
         </header>
