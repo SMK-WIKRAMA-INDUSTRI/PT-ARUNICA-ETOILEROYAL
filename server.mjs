@@ -43,6 +43,9 @@ const COMPLETIONS_URL = /\/chat\/completions$/i.test(BASE_URL)
   : `${BASE_URL}/chat/completions`;
 const MODEL = process.env.DEEPSEEK_MODEL || 'deepseek-chat';
 const ALLOWED_ORIGIN = process.env.CORS_ORIGIN || '*';
+// Fail fast: if the provider hangs, answer the browser quickly so the client
+// can fall back to the instant grounded reply instead of waiting for the abort.
+const AI_TIMEOUT_MS = 20_000;
 
 // Payment credentials stay on this server. Never expose MIDTRANS_SERVER_KEY
 // through a VITE_/API_ prefix — Vite inlines those into the public bundle.
@@ -231,31 +234,41 @@ async function handleConcierge(req, res) {
 
   const catalog = await refreshCatalog();
 
-  const upstream = await fetch(COMPLETIONS_URL, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${API_KEY}`
-    },
-    body: JSON.stringify({
-      model: MODEL,
-      stream: false,
-      temperature: 0.7,
-      max_tokens: 900,
-      response_format: { type: 'json_object' },
-      messages: [
-        { role: 'system', content: buildSystemPrompt(lang, currency, catalog) },
-        ...usable
-      ]
-    })
-  });
+  const validIds = new Set(catalog.products.map((dish) => dish.id));
 
-  const raw = await upstream.text();
-  let payload = {};
-  try { payload = raw ? JSON.parse(raw) : {}; } catch { /* handled below */ }
+  const aiAbort = new AbortController();
+  const aiTimeout = setTimeout(() => aiAbort.abort(), AI_TIMEOUT_MS);
+  let upstream;
+  try {
+    upstream = await fetch(COMPLETIONS_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${API_KEY}`
+      },
+      body: JSON.stringify({
+        model: MODEL,
+        stream: true,
+        temperature: 0.7,
+        max_tokens: 320,
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: buildSystemPrompt(lang, currency, catalog) },
+          ...usable
+        ]
+      }),
+      signal: aiAbort.signal
+    });
+  } finally {
+    clearTimeout(aiTimeout);
+  }
 
   if (!upstream.ok) {
-    const providerMessage = payload?.error?.message || raw.slice(0, 200) || 'unknown provider error';
+    const providerMessage = await upstream.text().then((raw) => {
+      let parsed = {};
+      try { parsed = JSON.parse(raw); } catch { /* keep raw */ }
+      return parsed?.error?.message || raw.slice(0, 200) || 'unknown provider error';
+    }).catch(() => 'unknown provider error');
     const friendly = upstream.status === 401 || upstream.status === 403
       ? `The AI provider rejected the API key. Check DEEPSEEK_API_KEY in .env (${providerMessage}).`
       : upstream.status === 404
@@ -268,25 +281,65 @@ async function handleConcierge(req, res) {
     return;
   }
 
-  const content = payload?.choices?.[0]?.message?.content;
-  if (typeof content !== 'string' || !content.trim()) {
-    send(res, 502, { error: 'DeepSeek returned an empty reply.' });
+  // Pipe the provider SSE stream through so the browser can render tokens while
+  // they are being generated instead of waiting for a full completion.
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream; charset=utf-8',
+    'Cache-Control': 'no-cache, no-transform',
+    'Access-Control-Allow-Origin': ALLOWED_ORIGIN
+  });
+  const reader = upstream.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let raw = '';
+  let streamFailed = false;
+  try {
+    // Consume the SSE stream chunk by chunk and accumulate the JSON answer.
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop() || '';
+      let chunkDone = false;
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith('data:')) continue;
+        const data = trimmed.slice(5).trim();
+        if (data === '[DONE]') { chunkDone = true; break; }
+        try {
+          const json = JSON.parse(data);
+          const delta = json?.choices?.[0]?.delta?.content;
+          if (typeof delta === 'string' && delta) raw += delta;
+        } catch { /* partial JSON chunk, keep accumulating */ }
+      }
+      if (chunkDone) break;
+    }
+  } catch (error) {
+    streamFailed = true;
+    console.error('[concierge] stream read failed', error?.message || error);
+  }
+  if (!streamFailed) {
+    try { await reader.cancel(); } catch { /* ignore */ }
+  }
+  res.end('data: [DONE]\n\n');
+
+  const content = String(raw || '').trim();
+  if (!content) {
+    // Nothing was generated; the client will fall back to the grounded reply.
     return;
   }
 
-  const validIds = new Set(catalog.products.map((dish) => dish.id));
-  let text = content.trim();
+  let text = content;
   let recommendedIds = [];
   try {
-    const parsed = JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, ''));
+    const parsed = JSON.parse(content.replace(/^```(?:json)?\s*|\s*```$/g, ''));
     if (typeof parsed?.text === 'string' && parsed.text.trim()) text = parsed.text.trim();
-    if (parsed?.recommendedIds) recommendedIds = extractIds(parsed.recommendedIds, validIds);
+    if (Array.isArray(parsed?.recommendedIds)) recommendedIds = extractIds(parsed.recommendedIds, validIds);
   } catch {
     // Plain-text fallback: still safe, just without recommendation cards.
-    text = text.replace(/recommendedIds\s*:\s*\[[^\]]*\]/i, '').trim();
+    text = content.replace(/recommendedIds\s*:\s*\[[^\]]*\]/i, '').trim();
   }
-
-  send(res, 200, { text, recommendedIds, provider: 'live' });
 }
 
 // ── Midtrans sandbox payment proxy ──────────────────────────────────────────

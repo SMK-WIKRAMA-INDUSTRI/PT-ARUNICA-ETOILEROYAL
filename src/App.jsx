@@ -186,6 +186,19 @@ export default function App() {
     showToast(`${dish.name} ${t('toastAddedReservation')}`);
   };
 
+  const updateAssistantMessage = useCallback((content) => {
+    setMessages((prev) => {
+      const next = [...prev];
+      for (let i = next.length - 1; i >= 0; i -= 1) {
+        if (next[i].role === 'assistant') {
+          next[i] = { ...next[i], content };
+          break;
+        }
+      }
+      return next;
+    });
+  }, []);
+
   const sendPrompt = useCallback(
     async (text) => {
       const clean = text.trim();
@@ -195,16 +208,35 @@ export default function App() {
       setMessages(next);
       setTyping(true);
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 20000);
+      const timeout = setTimeout(() => controller.abort(), 15000);
       const sid = sessionIdRef.current;
       if (sid) saveChatMessage(sid, { role: 'user', content: clean, lang, currency });
       const push = (r) => {
         setProvider(r.provider);
-        setMessages((prev) => [...prev, { role: 'assistant', content: r.text, recommendedIds: r.recommendedIds }]);
+        setMessages((prev) => {
+          const next = [...prev];
+          const last = next[next.length - 1];
+          if (last?.role === 'assistant') {
+            next[next.length - 1] = { ...last, content: r.text, recommendedIds: r.recommendedIds };
+          } else {
+            next.push({ role: 'assistant', content: r.text, recommendedIds: r.recommendedIds });
+          }
+          return next;
+        });
         if (sid) saveChatMessage(sid, { role: 'assistant', content: r.text, recommendedIds: r.recommendedIds, provider: r.provider, lang, currency });
       };
+      // While the answer streams in, keep it on the last assistant slot so the
+      // customer sees the reply composing live instead of a stale "typing" state.
+      const applyToken = (content) => setMessages((prev) => {
+        const next = [...prev];
+        const last = next[next.length - 1];
+        if (!last) return prev;
+        if (last.role === 'user') next.push({ role: 'assistant', content });
+        else if (last.role === 'assistant') next[next.length - 1] = { ...last, content };
+        return next;
+      });
       try {
-        push(await askConcierge({ messages: next, lang, currency, signal: controller.signal }));
+        push(await askConcierge({ messages: next, lang, currency, signal: controller.signal, onToken: applyToken }));
       } catch (err) {
         const raw = err?.message || '';
         const message = err.name === 'AbortError' || raw === 'Failed to fetch'
@@ -585,6 +617,7 @@ export default function App() {
           const sid = sessionIdRef.current;
           if (sid) saveChatMessage(sid, { role, content, lang, currency });
         }}
+        onUpdateAssistantMessage={updateAssistantMessage}
         onPickDish={setModalDish}
         onAddDish={reserveWith}
       />

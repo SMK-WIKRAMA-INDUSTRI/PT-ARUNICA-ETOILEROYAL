@@ -36,7 +36,7 @@ import { imageFallbackUrl, imageFor } from './foodImages.js';
 import { useCatalog } from './lib/catalog.jsx';
 import { useDialog } from './hooks.js';
 
-export default function Concierge({ open, onClose, lang, onLang, currency, messages, typing, error, providerLabel, onSend, onAppendMessage, onPickDish, onAddDish }) {
+export default function Concierge({ open, onClose, lang, onLang, currency, messages, typing, error, providerLabel, onSend, onAppendMessage, onUpdateAssistantMessage, onPickDish, onAddDish }) {
   const { t, fmt } = useI18n();
   const { products, localizeDish } = useCatalog();
   const panelRef = useRef(null);
@@ -55,7 +55,7 @@ export default function Concierge({ open, onClose, lang, onLang, currency, messa
   const [callDuration, setCallDuration] = useState(0);
   const [callError, setCallError] = useState('');
   const callStatusRef = useRef('off');
-  const callRef = useRef({ socket: null, stream: null, recorder: null, finalText: '', interimText: '', turnEnded: false, lineAudio: {}, keepAliveTimer: null, durationTimer: null, timer: null });
+  const callRef = useRef({ socket: null, stream: null, recorder: null, finalText: '', interimText: '', turnEnded: false, keepAliveTimer: null, durationTimer: null, timer: null });
   useEffect(() => { callStatusRef.current = callStatus; }, [callStatus]);
   useEffect(() => {
     return () => {
@@ -227,8 +227,10 @@ export default function Concierge({ open, onClose, lang, onLang, currency, messa
     return Promise.race([settled, timeout]);
   };
 
+  const audioUrlCacheRef = useRef(new Map());
+
   const getDeepgramKeyForCall = () => {
-    const k = (import.meta.env.API_DIAGRAM_VOICE || '').trim() || (getDeepgramKey ? getDeepgramKey() : '');
+    const k = (import.meta.env.API_DIAGRAM_VOICE || '').trim() || getDeepgramKey() || '';
     return k;
   };
 
@@ -242,59 +244,39 @@ export default function Concierge({ open, onClose, lang, onLang, currency, messa
     return response;
   };
 
-  const streamAudio = (response) => {
-    const mediaSource = new MediaSource();
-    const audio = new Audio(URL.createObjectURL(mediaSource));
-    mediaSource.addEventListener('sourceopen', async () => {
-      const buffer = mediaSource.addSourceBuffer('audio/mpeg');
-      const reader = response.body.getReader();
-      try {
-        for (;;) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buffer.appendBuffer(value);
-          await new Promise((resolve) => buffer.addEventListener('updateend', resolve, { once: true }));
-        }
-        mediaSource.endOfStream();
-      } catch {
-        if (mediaSource.readyState === 'open') mediaSource.endOfStream('network');
-      }
-    }, { once: true });
-    return audio;
-  };
-
-  const createAgentAudio = async (response) => {
-    const blob = await response.blob();
-    return new Audio(URL.createObjectURL(blob));
-  };
-
   const playAudio = (audio) => new Promise((resolve, reject) => {
     audio.addEventListener('ended', resolve, { once: true });
     audio.addEventListener('error', reject, { once: true });
     audio.play().catch(reject);
   });
 
-  const getLineAudio = async (apiKey, text) => {
-    const cache = callRef.current.lineAudio;
-    if (cache[text]) return cache[text];
-    const res = await requestSpeech(apiKey, text);
-    const blob = await res.blob();
-    cache[text] = blob;
-    return blob;
+  const getAgentAudio = async (apiKey, text) => {
+    const key = `${apiKey}::${text}`;
+    const cached = audioUrlCacheRef.current.get(key);
+    if (cached) return cached;
+    const response = await requestSpeech(apiKey, text);
+    const url = URL.createObjectURL(await response.blob());
+    audioUrlCacheRef.current.set(key, url);
+    return url;
   };
 
-  const speak = async (text, fromCache = false) => {
+  // Ngomongkan seluruh kalimat dalam satu TTS request (di-cache per teks) supaya
+  // jawaban pelanggan tidak menunggu request suara per kata.
+  const speak = async (text, onSubtitle) => {
+    const clean = String(text || '').trim();
+    if (!clean) return '';
     const apiKey = getDeepgramKeyForCall();
-    const audio = fromCache
-      ? new Audio(URL.createObjectURL(await getLineAudio(apiKey, text)))
-      : await createAgentAudio(await requestSpeech(apiKey, text));
-    if (callStatusRef.current === 'off') return;
+    const audioUrl = await getAgentAudio(apiKey, clean);
+    if (callStatusRef.current === 'off') return clean;
+    const audio = new Audio(audioUrl);
+    if (onSubtitle) onSubtitle(clean);
     setCallStatus('speaking');
     await playAudio(audio);
+    return clean;
   };
 
-  const agentSays = async (text) => {
-    try { await speak(text); }
+  const agentSays = async (text, onSubtitle) => {
+    try { await speak(text, onSubtitle); }
     catch (e) { endCall(e.message); return; }
     if (callStatusRef.current !== 'off') resumeListening();
   };
@@ -338,11 +320,11 @@ export default function Concierge({ open, onClose, lang, onLang, currency, messa
       chosenChecking = pickRandom(checkingLines);
       setCallTranscript(chosenChecking);
       onAppendMessage?.('assistant', chosenChecking);
-      await speak(chosenChecking, true);
+      await speak(chosenChecking, (content) => { setCallTranscript(content); onUpdateAssistantMessage?.(content); });
       if (callStatusRef.current !== 'off' && !(await settlesWithin(replyPromise, STILL_CHECKING_DELAY_MS))) {
         setCallTranscript(stillLine);
         onAppendMessage?.('assistant', stillLine);
-        await speak(stillLine, true);
+        await speak(stillLine, (content) => { setCallTranscript(content); onUpdateAssistantMessage?.(content); });
       }
     }
 
@@ -357,14 +339,14 @@ export default function Concierge({ open, onClose, lang, onLang, currency, messa
         : `Sorry, I couldn't answer that right now.${detail} Please try again.`;
       setCallTranscript(errMsg);
       onAppendMessage?.('assistant', errMsg);
-      if (callStatusRef.current !== 'off') await speak(errMsg);
+      if (callStatusRef.current !== 'off') await speak(errMsg, (content) => { setCallTranscript(content); onUpdateAssistantMessage?.(content); });
       if (callStatusRef.current !== 'off') resumeListening();
       return;
     }
     if (waited) reply = `${pickRandom(thanksLines)} ${reply}`;
     onAppendMessage?.('assistant', reply);
     setCallTranscript('');
-    if (callStatusRef.current !== 'off') await agentSays(reply);
+    if (callStatusRef.current !== 'off') await agentSays(reply, (content) => { setCallTranscript(content); onUpdateAssistantMessage?.(content); });
   };
 
   const handleCallMessage = (event) => {
@@ -405,7 +387,6 @@ export default function Concierge({ open, onClose, lang, onLang, currency, messa
     c.finalText = '';
     c.interimText = '';
     c.turnEnded = false;
-    c.lineAudio = {};
     let stream;
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
     catch { setCallStatus('off'); setCallError(t('micPermissionDenied') || 'Izin mikrofon ditolak.'); return; }
@@ -435,13 +416,10 @@ export default function Concierge({ open, onClose, lang, onLang, currency, messa
     c.durationTimer = setInterval(() => setCallDuration((d) => d + 1), 1000);
     c.timer = setTimeout(() => endCall(), MAX_CALL_SECONDS * 1000);
     setCallStatus('listening');
-    // preload checking lines audio
-    const preloadLines = CHECKING_LINES_BY_LANG[activeLang];
-    try { await Promise.all(preloadLines.map((l) => getLineAudio(apiKey, l))); } catch { /* ignore */ }
     // greeting
     const greeting = buildGreeting();
     onAppendMessage?.('assistant', greeting);
-    await speak(greeting);
+    await agentSays(greeting, (content) => { setCallTranscript(content); onUpdateAssistantMessage?.(content); });
     if (callStatusRef.current !== 'off') resumeListening();
   };
 

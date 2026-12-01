@@ -79,7 +79,48 @@ export function buildSystemContext(lang = 'EN', currency = 'IDR') {
   ].join('\n');
 }
 
-export async function askConcierge({ messages, lang = 'EN', currency = 'IDR', signal, systemSuffix = '' }) {
+async function readConciergeStream(res, onToken) {
+  if (!res?.body) throw new Error('The concierge service returned an empty reply.');
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let raw = '';
+  outer: while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split('\n');
+    buffer = lines.pop() || '';
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed.startsWith('data:')) continue;
+      const data = trimmed.slice(5).trim();
+      if (data === '[DONE]') break outer;
+      try {
+        const json = JSON.parse(data);
+        const delta = json?.choices?.[0]?.delta?.content;
+        if (typeof delta === 'string' && delta) {
+          raw += delta;
+          onToken?.(raw);
+        }
+      } catch { /* partial JSON chunk, keep accumulating */ }
+    }
+  }
+  const content = String(raw || '').trim();
+  if (!content) throw new Error('The concierge service returned an empty reply.');
+  try {
+    const parsed = JSON.parse(content);
+    const text = typeof parsed?.text === 'string' && parsed.text.trim() ? parsed.text.trim() : content;
+    const recommendedIds = Array.isArray(parsed?.recommendedIds)
+      ? parsed.recommendedIds.filter((id) => MENU_DATA.some((dish) => dish.id === id)).slice(0, 3)
+      : [];
+    return { text, recommendedIds, provider: 'live' };
+  } catch {
+    return { text: content, recommendedIds: [], provider: 'live' };
+  }
+}
+
+export async function askConcierge({ messages, lang = 'EN', currency = 'IDR', signal, systemSuffix = '', onToken }) {
   const systemContent = systemSuffix
     ? `${buildSystemContext(lang, currency)}\n\n${systemSuffix}`
     : buildSystemContext(lang, currency);
@@ -111,12 +152,21 @@ export async function askConcierge({ messages, lang = 'EN', currency = 'IDR', si
     throw new Error(detail || `The concierge service answered with status ${res.status}.`);
   }
 
-  const data = await res.json();
-  if (!data || typeof data.text !== 'string' || !data.text.trim()) {
-    throw new Error('The concierge service returned an empty reply.');
+  const contentType = String(res.headers.get('content-type') || '');
+  if (!res.body || contentType.includes('application/json')) {
+    const data = await res.json();
+    if (!data || typeof data.text !== 'string' || !data.text.trim()) {
+      throw new Error('The concierge service returned an empty reply.');
+    }
+    const recommendedIds = Array.isArray(data.recommendedIds)
+      ? [...new Set(data.recommendedIds.filter((id) => MENU_DATA.some((dish) => dish.id === id)))].slice(0, 3)
+      : [];
+    return { text: data.text.trim(), recommendedIds, provider: 'live' };
   }
-  const recommendedIds = Array.isArray(data.recommendedIds)
-    ? [...new Set(data.recommendedIds.filter((id) => MENU_DATA.some((dish) => dish.id === id)))].slice(0, 3)
+
+  const result = await readConciergeStream(res, onToken);
+  const recommendedIds = Array.isArray(result.recommendedIds)
+    ? [...new Set(result.recommendedIds)].slice(0, 3)
     : [];
-  return { text: data.text.trim(), recommendedIds, provider: 'live' };
+  return { ...result, recommendedIds };
 }
