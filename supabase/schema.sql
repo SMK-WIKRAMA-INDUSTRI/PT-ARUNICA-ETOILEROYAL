@@ -2,6 +2,8 @@
 -- Run this in the Supabase SQL editor (Dashboard -> SQL Editor -> New query).
 -- Safe to re-run: every object uses IF NOT EXISTS / DROP POLICY IF EXISTS.
 
+create extension if not exists pgcrypto;
+
 create table if not exists public.chat_sessions (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -71,15 +73,17 @@ alter table public.profiles enable row level security;
 -- SECURITY DEFINER avoids an RLS recursion when an admin reads other profiles.
 create or replace function public.is_admin()
 returns boolean
-language sql
+language plpgsql
 stable
 security definer
 set search_path = public
 as $$
-  select exists (
+begin
+  return exists (
     select 1 from public.profiles p
     where p.id = auth.uid() and p.role = 'admin'
   );
+end;
 $$;
 
 drop policy if exists "profiles: read self or admin" on public.profiles;
