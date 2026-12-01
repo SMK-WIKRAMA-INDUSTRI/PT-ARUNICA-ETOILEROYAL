@@ -55,7 +55,7 @@ export default function Concierge({ open, onClose, lang, onLang, currency, messa
   const [callDuration, setCallDuration] = useState(0);
   const [callError, setCallError] = useState('');
   const callStatusRef = useRef('off');
-  const callRef = useRef({ socket: null, stream: null, recorder: null, finalText: '', interimText: '', turnEnded: false, keepAliveTimer: null, durationTimer: null, timer: null });
+  const callRef = useRef({ socket: null, stream: null, recorder: null, audio: null, finalText: '', interimText: '', turnEnded: false, keepAliveTimer: null, durationTimer: null, timer: null });
   const audioUrlCacheRef = useRef(new Map());
   const setCallState = (nextStatus) => {
     callStatusRef.current = nextStatus;
@@ -249,6 +249,9 @@ export default function Concierge({ open, onClose, lang, onLang, currency, messa
   const playAudio = (audio) => new Promise((resolve, reject) => {
     audio.addEventListener('ended', resolve, { once: true });
     audio.addEventListener('error', reject, { once: true });
+    // Saat panggilan diputus di tengah suara, promise selesai agar subtitle
+    // langsung final ke teks lengkap.
+    audio.addEventListener('pause', resolve, { once: true });
     audio.play().catch(reject);
   });
 
@@ -262,19 +265,94 @@ export default function Concierge({ open, onClose, lang, onLang, currency, messa
     return url;
   };
 
-  // Ngomongkan seluruh kalimat dalam satu TTS request (di-cache per teks) supaya
-  // jawaban pelanggan tidak menunggu request suara per kata.
+  // Ngomongkan kalimat dalam satu TTS request (di-cache per teks), lalu
+  // menampilkan subtitle kata per kata yang menyesuaikan waktu audio.
+  const getAudioDuration = (audio) => new Promise((resolve) => {
+    if (Number.isFinite(audio.duration) && audio.duration > 0) { resolve(audio.duration); return; }
+    let settled = false;
+    let timer = 0;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0);
+    };
+    audio.addEventListener('loadedmetadata', finish, { once: true });
+    audio.addEventListener('error', finish, { once: true });
+    timer = setTimeout(finish, 2000);
+  });
+
+  // Susun jadwal kemunculan tiap kata proporsional terhadap durasi audio:
+  // kata lebih panjang = durasi lebih lama, tanda baca menambah jeda ke kata berikutnya.
+  const buildWordTimings = (text, duration) => {
+    const matches = [...text.matchAll(/\S+/g)];
+    if (!matches.length) return [];
+    const weights = matches.map((m) => {
+      const token = m[0];
+      let weight = Math.max((token.match(/[\p{L}\p{N}]/gu) || []).length, 1);
+      if (/[.!?…]["'’)\]]*$/.test(token)) weight += 5;
+      else if (/[,;:—–]["'’)\]]*$/.test(token)) weight += 2;
+      return weight;
+    });
+    const total = weights.reduce((sum, w) => sum + w, 0) || 1;
+    // Estimasi bila metadata audio belum terbaca (~2,5 kata per detik).
+    const span = duration > 0 ? duration : Math.max(1, matches.length * 0.4);
+    let acc = 0;
+    return matches.map((m, i) => {
+      const start = (acc / total) * span;
+      acc += weights[i];
+      return { start, textEnd: m.index + m[0].length };
+    });
+  };
+
+  // Subtitle kata per kata: ungkap kata seiring currentTime audio berjalan.
+  const startWordSubtitle = (audio, clean, timings, onSubtitle) => {
+    let raf = 0;
+    let lastCount = -1;
+    const LEAD = 0.08;
+    const tick = () => {
+      if (callStatusRef.current === 'off') return;
+      const now = audio.currentTime;
+      let count = 0;
+      while (count < timings.length && (now + LEAD) >= timings[count].start) count += 1;
+      if (count !== lastCount) {
+        lastCount = count;
+        onSubtitle?.(count > 0 ? clean.slice(0, timings[count - 1].textEnd) : '');
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  };
+
   const speak = async (text, onSubtitle) => {
     const clean = String(text || '').trim();
     if (!clean) return '';
-    const apiKey = getDeepgramKeyForCall();
-    const audioUrl = await getAgentAudio(apiKey, clean);
-    if (callStatusRef.current === 'off') return clean;
-    const audio = new Audio(audioUrl);
-    if (onSubtitle) onSubtitle(clean);
-    setCallState('speaking');
-    await playAudio(audio);
-    return clean;
+    let audio = null;
+    // Mulai kosong agar teks tumbuh kata per kata seperti subtitle.
+    if (onSubtitle) onSubtitle('');
+    try {
+      const apiKey = getDeepgramKeyForCall();
+      const audioUrl = await getAgentAudio(apiKey, clean);
+      if (callStatusRef.current === 'off') return clean;
+      audio = new Audio(audioUrl);
+      callRef.current.audio = audio;
+      setCallState('speaking');
+      const duration = await getAudioDuration(audio);
+      if (callStatusRef.current === 'off') return clean;
+      const timings = buildWordTimings(clean, duration);
+      const stopSubtitle = startWordSubtitle(audio, clean, timings, onSubtitle);
+      try {
+        await playAudio(audio);
+      } finally {
+        stopSubtitle();
+      }
+      return clean;
+    } finally {
+      if (callRef.current.audio === audio) callRef.current.audio = null;
+      // Selalu akhiri dengan teks lengkap (selesai, gagal, atau panggilan diputus).
+      if (onSubtitle) onSubtitle(clean);
+    }
   };
 
   const agentSays = async (text, onSubtitle) => {
@@ -437,6 +515,7 @@ export default function Concierge({ open, onClose, lang, onLang, currency, messa
     if (c.recorder && c.recorder.state !== 'inactive') { try { c.recorder.stop(); } catch { /* ignore */ } }
     if (c.stream) c.stream.getTracks().forEach((tr) => tr.stop());
     if (c.socket && c.socket.readyState === WebSocket.OPEN) { try { c.socket.close(); } catch { /* ignore */ } }
+    if (c.audio) { try { c.audio.pause(); } catch { /* ignore */ } c.audio = null; }
     c.socket = null; c.stream = null; c.recorder = null;
     setCallState('off');
     setCallTranscript('');
