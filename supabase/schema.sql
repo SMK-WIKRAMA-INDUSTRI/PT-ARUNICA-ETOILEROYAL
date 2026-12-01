@@ -162,6 +162,12 @@ create trigger orders_touch
   before update on public.orders
   for each row execute function public.touch_updated_at();
 
+-- Live updates: let the admin dashboard subscribe to booking changes in real time.
+do $$
+begin
+  alter publication supabase_realtime add table public.bookings;
+exception when others then null; end $$;
+
 
 -- ─────────────────────────────────────────────────────────────────────────────
 -- Bookings (signed-in members only)
@@ -169,6 +175,7 @@ create trigger orders_touch
 
 create table if not exists public.bookings (
   id uuid primary key default gen_random_uuid(),
+  booking_ref text,
   user_id uuid not null references auth.users(id) on delete cascade,
   guest_name text not null,
   guest_email text not null,
@@ -187,6 +194,10 @@ create table if not exists public.bookings (
 create index if not exists bookings_created_at_idx on public.bookings(created_at desc);
 alter table public.bookings enable row level security;
 
+-- Human-friendly booking reference (e.g. BK-XXXX) used by the reservation form + admin console.
+alter table public.bookings add column if not exists booking_ref text;
+create unique index if not exists bookings_booking_ref_key on public.bookings(booking_ref);
+
 drop policy if exists "bookings: members create own" on public.bookings;
 create policy "bookings: members create own"
   on public.bookings for insert to authenticated
@@ -196,6 +207,11 @@ drop policy if exists "bookings: read own or admin" on public.bookings;
 create policy "bookings: read own or admin"
   on public.bookings for select to authenticated
   using (user_id = auth.uid() or public.is_admin());
+
+drop policy if exists "bookings: admins update" on public.bookings;
+create policy "bookings: admins update"
+  on public.bookings for update to authenticated
+  using (public.is_admin());
 
 
 -- Optional: let the Node proxy (server.mjs) write payment statuses on webhook.

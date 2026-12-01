@@ -529,6 +529,95 @@ async function handlePaymentNotification(req, res) {
   send(res, 200, { ok: true, status });
 }
 
+// ── Reservation booking endpoint (server-side write path) ─────────────────────
+
+function validBookingRef(value) {
+  const ref = String(value || '').trim().toUpperCase();
+  return /^BK-[A-Z0-9]{4,}$/.test(ref) ? ref : null;
+}
+
+async function insertBooking(req, res) {
+  const body = await readBody(req);
+  const userId = String(body?.user_id || '');
+  if (!userId) {
+    send(res, 400, { error: 'A signed-in user is required to save a booking.' });
+    return;
+  }
+  const status = ['requested', 'confirmed', 'declined'].includes(String(body?.status || '')) ? String(body.status) : 'requested';
+  const booking = {
+    booking_ref: validBookingRef(body?.booking_ref) || `BK-${Date.now().toString(36).toUpperCase()}`,
+    user_id: userId,
+    guest_name: String(body?.guest_name || '').trim(),
+    guest_email: String(body?.guest_email || '').trim(),
+    guest_phone: String(body?.guest_phone || '').trim(),
+    booking_date: String(body?.booking_date || '').trim().slice(0, 10),
+    booking_time: String(body?.booking_time || '').trim().slice(0, 5),
+    guests: String(body?.guests || ''),
+    seating: String(body?.seating || ''),
+    dish_id: String(body?.dish_id || '') || null,
+    notes: body?.notes ? String(body.notes) : null,
+    status
+  };
+  if (!booking.guest_name || !booking.guest_email || !booking.guest_phone || !booking.booking_date) {
+    send(res, 400, { error: 'Booking details are incomplete.' });
+    return;
+  }
+  if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
+    send(res, 503, { error: 'Supabase is not configured on the server.' });
+    return;
+  }
+  const response = await fetch(`${SUPABASE_URL}/rest/v1/bookings?on_conflict=booking_ref`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      apikey: SUPABASE_SERVICE_ROLE_KEY,
+      Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+      Prefer: 'return=representation'
+    },
+    body: JSON.stringify(booking)
+  });
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    console.error('[bookings] insert failed', response.status, data?.message);
+    send(res, 502, { error: data?.message || 'Booking could not be saved.' });
+    return;
+  }
+  const rows = await response.json().catch(() => []);
+  const row = Array.isArray(rows) ? rows[0] : rows;
+  send(res, 201, { booking: { ...(row || {}), bookingRef: row?.booking_ref, status: row?.status, createdAt: row?.created_at } });
+}
+
+async function updateBookingStatus(req, res) {
+  const body = await readBody(req);
+  const ref = String(body?.bookingRef || '').trim().toUpperCase();
+  const status = String(body?.status || '');
+  if (!ref || !['requested', 'confirmed', 'declined'].includes(status)) {
+    send(res, 400, { error: 'Invalid booking status.' });
+    return;
+  }
+  if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
+    send(res, 503, { error: 'Supabase is not configured on the server.' });
+    return;
+  }
+  const response = await fetch(`${SUPABASE_URL}/rest/v1/bookings?booking_ref=eq.${encodeURIComponent(ref)}`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      apikey: SUPABASE_SERVICE_ROLE_KEY,
+      Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+      Prefer: 'return=representation'
+    },
+    body: JSON.stringify({ status })
+  });
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    console.error('[bookings] update failed', response.status, data?.message);
+    send(res, 502, { error: data?.message || 'Booking status could not be updated.' });
+    return;
+  }
+  send(res, 200, { ok: true, bookingRef: ref, status });
+}
+
 const server = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') {
     res.writeHead(204, {
@@ -571,6 +660,21 @@ const server = http.createServer(async (req, res) => {
     } catch (error) {
       console.error('[midtrans]', error);
       if (!res.headersSent) send(res, 500, { error: error.message || 'Unexpected payment error.' });
+    }
+    return;
+  }
+
+  const bookingRoute = req.method === 'POST'
+    ? { '/bookings': insertBooking, '/bookings/': insertBooking }[req.url]
+    : req.method === 'PATCH'
+      ? { '/bookings/status': updateBookingStatus, '/bookings/status/': updateBookingStatus }[req.url]
+      : null;
+  if (bookingRoute) {
+    try {
+      await bookingRoute(req, res);
+    } catch (error) {
+      console.error('[bookings]', error);
+      if (!res.headersSent) send(res, 500, { error: error.message || 'Unexpected booking error.' });
     }
     return;
   }
