@@ -40,10 +40,26 @@ export default function App() {
   const [status, setStatus] = useState(() => getServiceStatus());
   const [modalDish, setModalDish] = useState(null);
 
-  const [form, setForm] = useState({
+  const RESERVATION_DRAFT_KEY = 'etoile.reservationDraft';
+  const defaultForm = {
     name: '', email: '', phone: '', date: '', time: '19:30',
     guests: '2 Guests', seating: 'Le Grand Salon', dishId: '', notes: ''
+  };
+
+  const [form, setForm] = useState(() => {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(RESERVATION_DRAFT_KEY) || 'null');
+      return saved && typeof saved === 'object' ? { ...defaultForm, ...saved } : defaultForm;
+    } catch {
+      return defaultForm;
+    }
   });
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(RESERVATION_DRAFT_KEY, JSON.stringify(form));
+    } catch { /* ignore storage errors */ }
+  }, [form]);
 
   const [toast, setToast] = useState(null);
   const toastTimer = useRef(null);

@@ -6,6 +6,7 @@ import { useAuth } from '../lib/auth.jsx';
 import { useCatalog } from '../lib/catalog.jsx';
 import { fetchAdminBookings, fetchAdminOrders, readLocalBookings, readLocalOrders } from '../lib/orders.js';
 import { navigate } from '../lib/router.js';
+import { isSupabaseConfigured, supabase } from '../lib/supabase.js';
 
 const STATUS_LABEL = {
   pending: 'Pending', paid: 'Paid', 'demo-paid': 'Demo paid', failed: 'Failed',
@@ -77,7 +78,31 @@ export default function AdminApp() {
     });
   }, []);
 
-  useEffect(() => { if (isAdmin) load(); }, [isAdmin, load]);
+  useEffect(() => {
+    if (!isAdmin) return undefined;
+    load();
+
+    const onBookingsUpdated = () => load();
+    const onStorage = (event) => {
+      if (event.key === 'etoile.bookings' || event.key === 'etoile.orders') load();
+    };
+    window.addEventListener('etoile:bookings-updated', onBookingsUpdated);
+    window.addEventListener('storage', onStorage);
+
+    let channel = null;
+    if (isSupabaseConfigured && supabase) {
+      channel = supabase
+        .channel('admin-bookings-live')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, () => load())
+        .subscribe();
+    }
+
+    return () => {
+      window.removeEventListener('etoile:bookings-updated', onBookingsUpdated);
+      window.removeEventListener('storage', onStorage);
+      if (channel && supabase) supabase.removeChannel(channel);
+    };
+  }, [isAdmin, load]);
 
   const paidOrders = orders.filter((order) => ['paid', 'demo-paid', 'served'].includes(order.status));
   const revenue = paidOrders.reduce((sum, order) => sum + (Number(order.subtotalIdr) || 0), 0);

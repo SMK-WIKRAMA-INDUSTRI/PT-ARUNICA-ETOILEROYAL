@@ -555,6 +555,23 @@ option { background: var(--panel); color: var(--ink); }
 .field-row { display: grid; gap: 18px; }
 @media (min-width: 640px) { .field-row { grid-template-columns: 1fr 1fr; } .field-row.three { grid-template-columns: 1fr 1fr 1fr; } }
 .form-error { padding: 12px 14px; border: 1px solid rgba(163, 52, 44, 0.4); border-radius: 12px; background: rgba(163, 52, 44, 0.05); color: var(--danger); font-size: 0.9rem; }
+.req-mark { color: var(--danger); margin-left: 2px; }
+.field-error { color: var(--danger); font-size: 0.8rem; line-height: 1.35; }
+.field input[aria-invalid="true"], .field select[aria-invalid="true"], .field textarea[aria-invalid="true"] {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 3px rgba(163, 52, 44, 0.12);
+}
+.booking-success-content { display: grid; gap: 14px; text-align: left; }
+.booking-success-badge {
+  width: 48px; height: 48px; border-radius: 50%;
+  display: grid; place-items: center;
+  background: var(--gold-tint); border: 1px solid rgba(184, 144, 79, 0.45);
+  color: var(--gold-deep); font-size: 1.4rem; font-weight: 700;
+}
+.booking-success-title { margin: 0; font: 500 1.65rem/1.2 var(--serif); color: var(--ink); }
+.booking-success-sub { margin: 0; color: var(--muted); font-size: 0.95rem; line-height: 1.5; }
+.booking-success-facts { margin: 4px 0; }
+.booking-success-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
 .notice { padding: 14px 16px; border: 1px solid rgba(184, 144, 79, 0.45); border-radius: 12px; background: var(--gold-tint); font-size: 0.9rem; }
 
 /* ============================================================
