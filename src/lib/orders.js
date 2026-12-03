@@ -126,7 +126,11 @@ export function readLocalBookings() {
 
 export function saveLocalBooking(booking) {
   const current = read(BOOKINGS_KEY).filter((entry) => entry.bookingRef !== booking.bookingRef);
-  return write(BOOKINGS_KEY, [booking, ...current]);
+  const next = write(BOOKINGS_KEY, [booking, ...current]);
+  try {
+    window.dispatchEvent(new CustomEvent('etoile:bookings-updated', { detail: booking }));
+  } catch { /* ignore */ }
+  return next;
 }
 
 export function updateLocalBookingStatus(bookingRef, status) {
@@ -157,6 +161,7 @@ export async function updateBookingStatusOnServer(bookingRef, status) {
 export async function pushBookingToSupabase(booking, user) {
   if (!isSupabaseConfigured || !supabase || !user || user.isDemo) return false;
   const { error } = await supabase.from('bookings').insert({
+    booking_ref: booking.bookingRef,
     user_id: user.id,
     guest_name: booking.guestName,
     guest_email: booking.guestEmail,
@@ -181,7 +186,7 @@ export async function fetchAdminBookings() {
     .select('*').order('created_at', { ascending: false }).limit(100);
   if (error) throw error;
   return (data || []).map((row) => ({
-    bookingRef: row.id?.slice(0, 8)?.toUpperCase() || 'BOOKING',
+    bookingRef: row.booking_ref || row.id?.slice(0, 8)?.toUpperCase() || 'BOOKING',
     guestName: row.guest_name,
     guestEmail: row.guest_email,
     guestPhone: row.guest_phone,

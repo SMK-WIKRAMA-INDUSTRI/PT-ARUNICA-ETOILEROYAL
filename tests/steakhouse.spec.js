@@ -17,7 +17,7 @@ async function useEnglishDollars(page) {
   }
   await languageButton.click();
   await page.getByRole('button', { name: /US Dollar/ }).click();
-  // The mobile sheet otherwise stays open and covers the flipbook controls.
+  // The mobile sheet otherwise stays open and covers the menu controls.
   if (openedMobileNav) await page.keyboard.press('Escape');
 }
 
@@ -46,29 +46,28 @@ test.beforeEach(async ({ page }) => {
   await useEnglishDollars(page);
 });
 
-test('renders a lightweight dish showcase without WebGL', async ({ page }) => {
-  await expect(page.locator('.stage-canvas canvas')).toHaveCount(0);
-  const cards = page.locator('.showcase-card');
-  await expect(cards.first()).toBeVisible();
-  expect(await cards.count()).toBeGreaterThan(1);
-
-  await cards.nth(1).click();
-  await expect(cards.nth(1)).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('.spot-title')).toHaveText('Royal Tomahawk Steak');
+test('the menu shows one dish at a time with its ingredients', async ({ page }) => {
+  await page.locator('#menu').scrollIntoViewIfNeeded();
+  const index = page.locator('.menu-index');
+  await index.getByRole('button', { name: /Royal Tomahawk Steak/ }).click();
+  await expect(index.getByRole('button', { name: /Royal Tomahawk Steak/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.menu-detail-title')).toHaveText('Royal Tomahawk Steak');
+  await expect(page.locator('.menu-detail .ingredients li').first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Book with this dish' })).toBeVisible();
 
   expect(pageErrorsByPage.get(page)).toEqual([]);
   expect(consoleErrorsByPage.get(page)).toEqual([]);
 });
 
-test('flips the image-first menu with its page controls', async ({ page }) => {
+test('steps through the menu with the plate arrows', async ({ page }) => {
   await page.locator('#menu').scrollIntoViewIfNeeded();
-  const firstImage = page.locator('.book-page').first().locator('img');
-  await expect(firstImage).toBeVisible();
-  await expect.poll(() => firstImage.evaluate((image) => image.naturalWidth)).toBeGreaterThan(0);
-  await page.getByRole('button', { name: 'Next →' }).click();
-  await expect(page.locator('.flipbook-progress')).toContainText('02 /');
-  await expect(page.locator('.book-page')).toHaveCount(2);
+  const plate = page.locator('.menu-plate.is-current img');
+  await expect(plate).toBeVisible();
+  await expect.poll(() => plate.evaluate((image) => image.naturalWidth)).toBeGreaterThan(0);
+  const first = await page.locator('.menu-detail-title').textContent();
+  await page.getByRole('button', { name: 'Next dish' }).click();
+  await expect(page.locator('.menu-count')).toContainText('02');
+  await expect(page.locator('.menu-detail-title')).not.toHaveText(first);
 });
 
 test('opens the AI sommelier and adds a recommendation to the reservation', async ({ page }) => {
@@ -81,16 +80,15 @@ test('opens the AI sommelier and adds a recommendation to the reservation', asyn
   await expect(page.locator('.msg-assistant').last()).toContainText('Royal Tomahawk Steak');
 });
 
-test('allows a mobile swipe to turn the menu page', async ({ page }, testInfo) => {
+test('allows a mobile swipe to change the dish', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'mobile-chromium', 'Mobile viewport coverage only');
-  await page.locator('#menu').scrollIntoViewIfNeeded();
-  const spread = page.locator('.flipbook-spread');
-  await expect(spread.locator('.book-page').first()).toBeVisible();
-  const box = await spread.boundingBox();
-  await spread.dispatchEvent('pointerdown', { pointerId: 1, pointerType: 'touch', clientX: box.x + box.width * 0.8 });
-  await spread.dispatchEvent('pointerup', { pointerId: 1, pointerType: 'touch', clientX: box.x + box.width * 0.2 });
-  await expect(page.locator('.flipbook-progress')).toContainText('02 /');
-  await expect(spread.locator('.book-page').first().locator('img')).toBeVisible();
+  const carousel = page.locator('.menu-carousel');
+  await carousel.scrollIntoViewIfNeeded();
+  const box = await carousel.boundingBox();
+  await carousel.dispatchEvent('pointerdown', { pointerId: 1, pointerType: 'touch', clientX: box.x + box.width * 0.8 });
+  await carousel.dispatchEvent('pointerup', { pointerId: 1, pointerType: 'touch', clientX: box.x + box.width * 0.2 });
+  await expect(page.locator('.menu-count')).toContainText('02');
+  await expect(page.locator('.menu-plate.is-current img')).toBeVisible();
 });
 
 test('validates reservation fields before preparing an email', async ({ page }) => {

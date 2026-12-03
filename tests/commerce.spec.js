@@ -26,8 +26,8 @@ async function signInDemo(page, role) {
   await page.getByRole('button', { name: role === 'admin' ? /Continue as admin/ : /Continue as member/ }).click();
 }
 
-async function addSpotlightToCart(page) {
-  await page.locator('.spotlight').getByRole('button', { name: /Add to cart/ }).click();
+async function addMenuDishToCart(page) {
+  await page.locator('.menu-detail').getByRole('button', { name: /Add to cart/ }).click();
   await expect(page.locator('.cart-badge')).toHaveText('1');
 }
 
@@ -41,7 +41,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('a guest can build a cart and finish a sandbox demo checkout', async ({ page }) => {
-  await addSpotlightToCart(page);
+  await addMenuDishToCart(page);
   await page.locator('.cart-button').click();
   await expect(page.getByRole('dialog', { name: /Your cart/ })).toBeVisible();
 
@@ -174,4 +174,41 @@ test('a demo admin can manage categories, products and the restaurant profile', 
   await page.getByLabel('Restaurant name').fill('ÉTOILE TEST');
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expect(page.locator('.admin-brand')).toContainText('ÉTOILE TEST');
+});
+
+test('reservation shows field warnings, keeps old data across reload, opens success popup, and appears in admin', async ({ page }) => {
+  const date = new Date(Date.now() + 3 * 86400000);
+  if (date.getDay() === 1) date.setDate(date.getDate() + 1);
+  const dateValue = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+
+  await page.locator('#reservations').scrollIntoViewIfNeeded();
+  await page.locator('#r-name').fill('Rafi Old Data');
+  await page.getByRole('button', { name: 'Prepare reservation email' }).click();
+
+  await expect(page.locator('#r-email-error')).toContainText('Email address is required.');
+  await expect(page.locator('#r-phone-error')).toContainText('Phone number is required.');
+  await expect(page.locator('#r-date-error')).toContainText('Reservation date is required.');
+  await expect(page.locator('#r-name')).toHaveValue('Rafi Old Data');
+
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await useEnglishDollars(page);
+  await expect(page.locator('#r-name')).toHaveValue('Rafi Old Data');
+
+  await signInDemo(page, 'admin');
+  await page.locator('#reservations').scrollIntoViewIfNeeded();
+  await page.locator('#r-email').fill('rafi.old@example.com');
+  await page.locator('#r-phone').fill('+62 812 9999 0000');
+  await page.locator('#r-date').fill(dateValue);
+  await page.getByRole('button', { name: 'Prepare reservation email' }).click();
+
+  const popup = page.getByRole('dialog', { name: 'Reservation Confirmed!' });
+  await expect(popup).toBeVisible();
+  await expect(popup).toContainText('Rafi Old Data');
+  await popup.locator('.booking-success-actions').getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(page.locator('#r-name')).toHaveValue('Rafi Old Data');
+
+  await openAdmin(page);
+  await clickAdminNav(page, 'Bookings');
+  await expect(page.locator('.admin-list')).toContainText('Rafi Old Data');
+  await expect(page.locator('.admin-list')).toContainText(dateValue);
 });

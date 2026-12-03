@@ -36,6 +36,7 @@ const CHECKING_DELAY_MS = 1000;
 const STILL_CHECKING_DELAY_MS = 6000;
 const DEEPGRAM_SPEAK_URL = 'https://api.deepgram.com/v2/speak?model=flux-fitri-id&encoding=mp3';
 const MAX_CALL_SECONDS = 300;
+<<<<<<< HEAD
 
 export default function Concierge({
   open, onClose, lang, onLang, currency, messages, typing, error,
@@ -43,6 +44,18 @@ export default function Concierge({
 }) {
   const { t, fmt } = useI18n();
   const { products, localizeDish } = useCatalog();
+=======
+import { useI18n } from './i18n.jsx';
+import { askConcierge } from './concierge.js';
+import { useDialog } from './hooks.js';
+import ChatHeader from './components/concierge/ChatHeader.jsx';
+import ChatMessage from './components/concierge/ChatMessage.jsx';
+import QuickPrompt from './components/concierge/QuickPrompt.jsx';
+import ChatInput from './components/concierge/ChatInput.jsx';
+
+export default function Concierge({ open, onClose, lang, onLang, currency, messages, typing, error, providerLabel, onSend, onAppendMessage, onUpdateAssistantMessage, onPickDish, onAddDish }) {
+  const { t } = useI18n();
+>>>>>>> fbcd56735a6c91bea21d9616d926f829fa72b068
   const panelRef = useRef(null);
   const inputRef = useRef(null);
   const endRef = useRef(null);
@@ -79,12 +92,16 @@ export default function Concierge({
 
   useDialog({ open, onClose, containerRef: panelRef, initialRef: inputRef, trap: true });
 
+<<<<<<< HEAD
   useEffect(() => {
     if (open) {
       requestAnimationFrame(() => endRef.current?.scrollIntoView({ block: 'end' }));
     }
   }, [open, messages.length, typing]);
 
+=======
+  // Every hook must run before this early return (rules of hooks).
+>>>>>>> fbcd56735a6c91bea21d9616d926f829fa72b068
   if (!open) return null;
 
   const quickPrompts = [t('quick1'), t('quick2'), t('quick3'), t('quick4')];
@@ -454,6 +471,7 @@ export default function Concierge({
 
   return (
     <section ref={panelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="ÉTOILE AI Sommelier" className="concierge">
+<<<<<<< HEAD
       <header className="concierge-head">
         <div className="concierge-identity">
           <div className="sommelier-mark" aria-hidden="true">
@@ -502,53 +520,62 @@ export default function Concierge({
             <button type="button" className="btn btn-primary btn-sm" onClick={() => endCall()}>{lang === 'ID' ? 'Akhiri panggilan' : 'End call'}</button>
           </div>
           {callError && <p className="chat-error" role="alert">{callError}</p>}
+=======
+      <ChatHeader
+        lang={lang}
+        onLang={onLang}
+        providerLabel={providerLabel}
+        callStatus={callStatus}
+        onPhone={handlePhone}
+        onClose={onClose}
+      />
+
+      {callStatus !== 'off' && (
+        <div className="call-bar" role="status" aria-live="polite">
+          <div className="concierge-composer-inner call-bar-inner">
+            <div className="call-status-text">
+              <strong>{callStatus === 'connecting' ? 'Menghubungkan…' : callStatus === 'listening' ? 'Mendengarkan…' : callStatus === 'thinking' ? 'Berpikir…' : 'Berbicara…'}</strong>
+              <span>{callTranscript || (callStatus === 'listening' ? 'Silakan bicara.' : '')}</span>
+            </div>
+            <div className="call-meta">
+              <span>{Math.floor(callDuration / 60)}:{String(callDuration % 60).padStart(2, '0')}</span>
+              <button type="button" className="concierge-action-btn concierge-action-primary" onClick={() => endCall()}>Akhiri panggilan</button>
+            </div>
+          </div>
+          {callError && <p className="concierge-composer-inner chat-error" role="alert">{callError}</p>}
+>>>>>>> fbcd56735a6c91bea21d9616d926f829fa72b068
         </div>
       )}
 
       <div className="chat-log" role="log" aria-live="polite" aria-label="Conversation">
-        {messages.map((m, i) => (
-          <div key={i} className={`msg msg-${m.role}`}>
-            <p>{m.content}</p>
-            {m.role === 'assistant' && m.recommendedIds?.length > 0 && (
-              <div className="recommendation-grid">
-                {m.recommendedIds.slice(0, 3).map((id, recommendationIndex) => {
-                  const dish = localizeDish(products.find((d) => d.id === id), lang, currency);
-                  return dish?.name ? (
-                    <article key={id} className="recommendation-card">
-                      <div className="recommendation-image">
-                        <img
-                          src={imageFor(dish, recommendationIndex)}
-                          alt="" width="420" height="280" loading="lazy"
-                          onError={(event) => { event.currentTarget.src = imageFallbackUrl(); }}
-                        />
-                        <span>{t('chefTable')} · 0{recommendationIndex + 1}</span>
-                      </div>
-                      <div className="recommendation-copy">
-                        <div className="recommendation-title"><h3>{dish.name}</h3><b>{fmt(dish.price)}</b></div>
-                        <p>{dish.flavorProfile}</p>
-                        <span className="recommendation-temp">{t('bestAt')} · {dish.recommendedTemp}</span>
-                      </div>
-                      <div className="recommendation-actions">
-                        <button type="button" className="btn btn-quiet btn-sm" onClick={() => onPickDish(dish)}>{t('explore')}</button>
-                        <button type="button" className="btn btn-primary btn-sm" onClick={() => onAddDish(dish)}>{t('addToReservation')}</button>
-                      </div>
-                    </article>
-                  ) : null;
-                })}
-              </div>
-            )}
-          </div>
-        ))}
-        {typing && <p className="chat-status"><span className="typing-orbit" aria-hidden="true"><i /><i /><i /></span>{t('typing')}</p>}
-        {error && (
-          <p className="chat-error" role="alert">
-            {error} {t('errorSuffix')}
-          </p>
-        )}
-        <div ref={endRef} />
+        <div className="chat-log-inner">
+          {messages.map((m, i) => (
+            <ChatMessage
+              key={i}
+              message={m}
+              lang={lang}
+              currency={currency}
+              onPickDish={onPickDish}
+              onAddDish={onAddDish}
+            />
+          ))}
+          {typing && (
+            <p className="chat-status">
+              <span className="typing-orbit" aria-hidden="true"><i /><i /><i /></span>
+              {t('typing')}
+            </p>
+          )}
+          {error && (
+            <p className="chat-error" role="alert">
+              {error} {t('errorSuffix')}
+            </p>
+          )}
+          <div ref={endRef} />
+        </div>
       </div>
 
       {callStatus === 'off' && (
+<<<<<<< HEAD
         <div className="quick-prompts">
           {quickPrompts.map((q) => (
             <button key={q} type="button" className="chip" disabled={typing} onClick={() => onSend(q)}>
@@ -594,6 +621,26 @@ export default function Concierge({
             : voiceStatus === 'recording' ? (t('voiceRecording') || 'Merekam… tekan mic untuk berhenti.')
             : voiceStatus === 'transcribing' ? (t('voiceTranscribing') || 'Menunggu teks terakhir…') : '')}
         </p>
+=======
+        <>
+          <QuickPrompt
+            prompts={quickPrompts}
+            disabled={typing}
+            onSelect={onSend}
+          />
+          <ChatInput
+            formRef={formRef}
+            inputRef={inputRef}
+            draft={draft}
+            onDraftChange={setDraft}
+            onSubmit={submit}
+            onMic={handleMic}
+            typing={typing}
+            voiceStatus={voiceStatus}
+            voiceError={voiceError}
+          />
+        </>
+>>>>>>> fbcd56735a6c91bea21d9616d926f829fa72b068
       )}
     </section>
   );

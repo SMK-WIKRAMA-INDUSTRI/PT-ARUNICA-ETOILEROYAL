@@ -14,7 +14,7 @@ import {
   readLocalOrders, updateBookingStatusOnServer
 } from '../lib/orders.js';
 import { navigate } from '../lib/router.js';
-import { useTheme } from '../hooks.js';
+import { isSupabaseConfigured, supabase } from '../lib/supabase.js';
 
 const STATUS_LABEL = {
   pending: 'Pending', paid: 'Paid', 'demo-paid': 'Demo paid', failed: 'Failed',
@@ -55,7 +55,6 @@ export default function AdminApp() {
     saveProfile, saveCategory, deleteCategory, saveProduct, deleteProduct,
     localizeDish, makeId
   } = catalog;
-  const [theme, toggleTheme] = useTheme();
 
   const [section, setSection] = useState('overview');
   const [orders, setOrders] = useState([]);
@@ -96,7 +95,31 @@ export default function AdminApp() {
     });
   }, []);
 
-  useEffect(() => { if (isAdmin) load(); }, [isAdmin, load]);
+  useEffect(() => {
+    if (!isAdmin) return undefined;
+    load();
+
+    const onBookingsUpdated = () => load();
+    const onStorage = (event) => {
+      if (event.key === 'etoile.bookings' || event.key === 'etoile.orders') load();
+    };
+    window.addEventListener('etoile:bookings-updated', onBookingsUpdated);
+    window.addEventListener('storage', onStorage);
+
+    let channel = null;
+    if (isSupabaseConfigured && supabase) {
+      channel = supabase
+        .channel('admin-bookings-live')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, () => load())
+        .subscribe();
+    }
+
+    return () => {
+      window.removeEventListener('etoile:bookings-updated', onBookingsUpdated);
+      window.removeEventListener('storage', onStorage);
+      if (channel && supabase) supabase.removeChannel(channel);
+    };
+  }, [isAdmin, load]);
 
   const paidOrders = useMemo(
     () => orders.filter((order) => ['paid', 'demo-paid', 'served'].includes(order.status)),
@@ -354,6 +377,7 @@ export default function AdminApp() {
           </div>
           <div className="admin-topbar-actions">
             <span className="admin-source" title={t('storageSource')}>{source === 'supabase' ? 'Supabase' : source === 'demo' ? t('demoData') : 'Local'}</span>
+<<<<<<< HEAD
             <button type="button" className="btn btn-quiet btn-sm" onClick={toggleTheme} aria-pressed={theme === 'dark'}>
               {theme === 'dark' ? <Sun size={14} aria-hidden="true" /> : <Moon size={14} aria-hidden="true" />}
               <span>{theme === 'dark' ? t('light') : t('dark')}</span>
@@ -362,6 +386,9 @@ export default function AdminApp() {
               <RefreshCw size={14} className={loading ? 'spin' : ''} aria-hidden="true" />
               <span>{t('refresh')}</span>
             </button>
+=======
+            <button type="button" className="btn btn-quiet btn-sm" onClick={load}>{loading ? '…' : `↻ ${t('refresh')}`}</button>
+>>>>>>> fbcd56735a6c91bea21d9616d926f829fa72b068
           </div>
         </header>
 
