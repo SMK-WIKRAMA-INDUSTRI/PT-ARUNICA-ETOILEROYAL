@@ -16,7 +16,7 @@ const DECOR = [
 
 export default function Hero({ dish, dishIndex = 0, restaurant, status }) {
   const { t } = useI18n();
-  const plateSrc = dish ? imageFor(dish, dishIndex, 1000) : (restaurant?.heroImage || imageFallbackUrl());
+  const plateSrc = `${import.meta.env.BASE_URL}hero-plate.jpg`;
 
   return (
     <section id="top" className="scene hero-scene" data-scene data-pointer aria-labelledby="hero-title">
@@ -45,15 +45,17 @@ export default function Hero({ dish, dishIndex = 0, restaurant, status }) {
           <span className="hero-ring" />
           <div className="hero-plate-wrap">
             <div className="hero-plate">
-              <img
-                src={plateSrc}
-                alt=""
-                width="1000"
-                height="1000"
-                fetchpriority="high"
-                draggable="false"
-                onError={(event) => { event.currentTarget.src = imageFallbackUrl(); }}
-              />
+              <div className="hero-plate-inner">
+                <img
+                  src={plateSrc}
+                  alt="Signature grilled steak"
+                  width="1000"
+                  height="1000"
+                  fetchpriority="high"
+                  draggable="false"
+                  onError={(event) => { event.currentTarget.src = imageFallbackUrl(); }}
+                />
+              </div>
             </div>
           </div>
           <span className="hero-ramekin"><Garnish type="ramekin" /></span>

@@ -322,7 +322,8 @@ section[id] { scroll-margin-top: 76px; }
   box-shadow: 0 50px 90px rgba(70, 48, 20, 0.24), 0 10px 24px rgba(70, 48, 20, 0.12), inset 0 0 0 1px rgba(184, 144, 79, 0.35);
   transform: rotate(calc((var(--p) - 0.5) * 150deg));
 }
-.hero-plate img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; background: var(--bg-deep); }
+.hero-plate-inner { width: 100%; height: 100%; border-radius: 50%; overflow: hidden; background: var(--bg-deep); }
+.hero-plate img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center; transform: scale(1.42); border-radius: 50%; background: var(--bg-deep); }
 .hero-ramekin, .hero-thyme { position: absolute; display: block; filter: drop-shadow(0 18px 18px rgba(60, 40, 15, 0.22)); }
 .hero-ramekin svg, .hero-thyme svg { display: block; width: 100%; height: auto; }
 .hero-ramekin {
