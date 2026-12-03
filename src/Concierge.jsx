@@ -248,10 +248,57 @@ export default function Concierge({ open, onClose, lang, onLang, currency, messa
     return response;
   };
 
-  const playAudio = (audio) => new Promise((resolve, reject) => {
-    audio.addEventListener('ended', resolve, { once: true });
-    audio.addEventListener('error', reject, { once: true });
-    audio.play().catch(reject);
+  const playAudio = (audio, text, onStart, onProgress) => new Promise((resolve, reject) => {
+    const words = String(text || '').trim().split(/\s+/).filter(Boolean);
+    let started = false;
+    let lastCount = 0;
+    let rafId = 0;
+    let timerId = 0;
+
+    const emitProgress = () => {
+      if (!started || !words.length) return;
+      const duration = Number.isFinite(audio.duration) && audio.duration > 0
+        ? audio.duration
+        : Math.max(1.2, words.length * 0.35);
+      const ratio = Math.min(1, Math.max(0, audio.currentTime / duration));
+      const count = Math.max(1, Math.min(words.length, Math.ceil(ratio * words.length)));
+      if (count !== lastCount) {
+        lastCount = count;
+        onProgress?.(words.slice(0, count).join(' '));
+      }
+    };
+
+    const cleanup = () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      if (timerId) clearInterval(timerId);
+      audio.removeEventListener('timeupdate', emitProgress);
+    };
+
+    audio.addEventListener('ended', () => {
+      cleanup();
+      if (started && words.length) onProgress?.(words.join(' '));
+      resolve();
+    }, { once: true });
+
+    audio.addEventListener('error', (err) => {
+      cleanup();
+      reject(err);
+    }, { once: true });
+
+    audio.addEventListener('timeupdate', emitProgress);
+
+    Promise.resolve(audio.play())
+      .then(() => {
+        started = true;
+        const initial = words.length ? words[0] : text;
+        lastCount = words.length ? 1 : 0;
+        onStart?.(initial);
+        timerId = setInterval(emitProgress, 60);
+      })
+      .catch((err) => {
+        cleanup();
+        reject(err);
+      });
   });
 
   const getAgentAudio = async (apiKey, text) => {
@@ -266,21 +313,20 @@ export default function Concierge({ open, onClose, lang, onLang, currency, messa
 
   // Ngomongkan seluruh kalimat dalam satu TTS request (di-cache per teks) supaya
   // jawaban pelanggan tidak menunggu request suara per kata.
-  const speak = async (text, onSubtitle) => {
+  const speak = async (text, onStart, onSubtitle) => {
     const clean = String(text || '').trim();
     if (!clean) return '';
     const apiKey = getDeepgramKeyForCall();
     const audioUrl = await getAgentAudio(apiKey, clean);
     if (callStatusRef.current === 'off') return clean;
     const audio = new Audio(audioUrl);
-    if (onSubtitle) onSubtitle(clean);
     setCallState('speaking');
-    await playAudio(audio);
+    await playAudio(audio, clean, onStart, onSubtitle);
     return clean;
   };
 
-  const agentSays = async (text, onSubtitle) => {
-    try { await speak(text, onSubtitle); }
+  const agentSays = async (text, onStart, onSubtitle) => {
+    try { await speak(text, onStart, onSubtitle); }
     catch (e) { endCall(e.message); return; }
     if (callStatusRef.current !== 'off') resumeListening();
   };
@@ -321,18 +367,23 @@ export default function Concierge({ open, onClose, lang, onLang, currency, messa
     const thanksLines = THANKS_FOR_WAITING_LINES_BY_LANG[activeLang];
     const stillLine = STILL_CHECKING_LINE_BY_LANG[activeLang];
 
+    const startAssistantLine = (initial) => {
+      setCallTranscript(initial);
+      onAppendMessage?.('assistant', initial);
+    };
+    const updateAssistantLine = (content) => {
+      setCallTranscript(content);
+      onUpdateAssistantMessage?.(content);
+    };
+
     let waited = false;
     let chosenChecking = '';
     if (needsChecking(question) && !(await settlesWithin(replyPromise, CHECKING_DELAY_MS))) {
       waited = true;
       chosenChecking = pickRandom(checkingLines);
-      setCallTranscript(chosenChecking);
-      onAppendMessage?.('assistant', chosenChecking);
-      await speak(chosenChecking, (content) => { setCallTranscript(content); onUpdateAssistantMessage?.(content); });
+      await speak(chosenChecking, startAssistantLine, updateAssistantLine);
       if (callStatusRef.current !== 'off' && !(await settlesWithin(replyPromise, STILL_CHECKING_DELAY_MS))) {
-        setCallTranscript(stillLine);
-        onAppendMessage?.('assistant', stillLine);
-        await speak(stillLine, (content) => { setCallTranscript(content); onUpdateAssistantMessage?.(content); });
+        await speak(stillLine, startAssistantLine, updateAssistantLine);
       }
     }
 
@@ -345,16 +396,13 @@ export default function Concierge({ open, onClose, lang, onLang, currency, messa
       const errMsg = lang === 'ID'
         ? `Maaf Kak, saya belum bisa menjawab sekarang.${detail} Coba tanyakan lagi ya.`
         : `Sorry, I couldn't answer that right now.${detail} Please try again.`;
-      setCallTranscript(errMsg);
-      onAppendMessage?.('assistant', errMsg);
-      if (callStatusRef.current !== 'off') await speak(errMsg, (content) => { setCallTranscript(content); onUpdateAssistantMessage?.(content); });
+      if (callStatusRef.current !== 'off') await speak(errMsg, startAssistantLine, updateAssistantLine);
       if (callStatusRef.current !== 'off') resumeListening();
       return;
     }
     if (waited) reply = `${pickRandom(thanksLines)} ${reply}`;
-    onAppendMessage?.('assistant', reply);
     setCallTranscript('');
-    if (callStatusRef.current !== 'off') await agentSays(reply, (content) => { setCallTranscript(content); onUpdateAssistantMessage?.(content); });
+    if (callStatusRef.current !== 'off') await agentSays(reply, startAssistantLine, updateAssistantLine);
   };
 
   const handleCallMessage = (event) => {
@@ -427,8 +475,11 @@ export default function Concierge({ open, onClose, lang, onLang, currency, messa
     setCallState('speaking');
     // greeting
     const greeting = buildGreeting();
-    onAppendMessage?.('assistant', greeting);
-    await agentSays(greeting, (content) => { setCallTranscript(content); onUpdateAssistantMessage?.(content); });
+    await agentSays(
+      greeting,
+      (initial) => { setCallTranscript(initial); onAppendMessage?.('assistant', initial); },
+      (content) => { setCallTranscript(content); onUpdateAssistantMessage?.(content); }
+    );
   };
 
   const endCall = (errorMsg) => {
