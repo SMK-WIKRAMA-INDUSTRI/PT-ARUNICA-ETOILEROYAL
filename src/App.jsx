@@ -423,32 +423,7 @@ export default function App() {
 
         <Visit restaurant={restaurant} hours={hours} faq={faq} />
 
-        <section id="documentation" className="section docs-teaser">
-          <div className="container">
-            <div className="docs-teaser-card">
-              <div>
-                <p className="eyebrow">{lang === 'ID' ? 'DOKUMENTASI PROYEK' : 'PROJECT DOCUMENTATION'}</p>
-                <h2>{lang === 'ID' ? 'Teknologi & Alur Logika Sistem' : 'Tech Stack & System Logic Flow'}</h2>
-                <p className="docs-teaser-desc">
-                  {lang === 'ID'
-                    ? 'Pelajari bagaimana React, Vite, DeepSeek/Gemini AI, Deepgram STT & TTS, Supabase, Midtrans Snap, serta Vercel Serverless bekerja bersama di balik aplikasi ÉTOILE ROYALE.'
-                    : 'Explore how React, Vite, DeepSeek/Gemini AI, Deepgram STT & TTS, Supabase, Midtrans Snap, and Vercel Serverless work together behind ÉTOILE ROYALE.'}
-                </p>
-                <div className="docs-badges">
-                  <span className="docs-badge">React 18 &amp; Vite 5</span>
-                  <span className="docs-badge">AI Sommelier Proxy</span>
-                  <span className="docs-badge">Deepgram Voice + Subtitle</span>
-                  <span className="docs-badge">Supabase &amp; Midtrans</span>
-                </div>
-              </div>
-              <div className="docs-teaser-action">
-                <button type="button" className="btn btn-primary" onClick={() => navigate('docs')}>
-                  {lang === 'ID' ? 'Buka Dokumentasi Lengkap →' : 'Open Full Documentation →'}
-                </button>
-              </div>
-            </div>
-          </div>
-        </section>
+
       </main>
 
       <footer className="site-footer">
