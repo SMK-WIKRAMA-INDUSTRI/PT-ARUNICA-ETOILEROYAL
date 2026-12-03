@@ -42,7 +42,7 @@ export const MENU_DATA = [
     descriptionId: 'Ribeye Miyazaki A5 dengan marbling serupa salju, dibakar di atas arang Kishu Binchotan 850°C, lalu diberi mentega herba asap Normandia, rosemary segar, dan garam laut Maldon.',
     flavorProfileId: 'Lembut, kaya umami, meleleh seperti mentega',
     provenanceId: 'Prefektur Miyazaki, Jepang (BMS 11–12)',
-    pairingId: 'Royal Berry Sparkle (€14) atau Grand Cru Pomerol', allergensId: 'Susu',
+    pairingId: 'Royal Berry Sparkle (€14) atau Grand Cru Pomerol', allergensId: 'Susy',
     ingredientsId: ['Ribeye Miyazaki A5 (BMS 12)', 'Mentega Herba Normandia', 'Bakaran Kishu Binchotan', 'Garam Laut Maldon', 'Rosemary Taman Segar']
   },
   {
@@ -56,7 +56,7 @@ export const MENU_DATA = [
     descriptionId: 'Steak iga 14 inci yang dipotong dramatis, diasamkan 45 hari dalam ruangan garam merah muda Himalaya, disajikan di meja dengan sumsum tulang panggang, wortel heirloom glasir, dan saus Bordelaise tua.',
     flavorProfileId: 'Kerak kacang yang dalam, esensi daging sapi yang kuat, berasap',
     provenanceId: 'Black Angus Reserve, Dataran Tinggi Skotlandia',
-    pairingId: 'Golden Passion (€12) atau Bordeaux Left Bank', allergensId: 'Susu, Sulfit',
+    pairingId: 'Golden Passion (€12) atau Bordeaux Left Bank', allergensId: 'Susy, Sulfit',
     ingredientsId: ['Ribeye 45 Hari dengan Tulang', 'Sumsum Tulang Panggang', 'Wortel Kecil Heirloom', 'Jus Bordelaise Bawang Merah', 'Rosemary Segar']
   },
   {
@@ -70,7 +70,7 @@ export const MENU_DATA = [
     descriptionId: 'Tenderloin Charolais potongan tengah yang terkenal sangat empuk, disajikan dengan pommes purée sutra, bawang cipollini hangus, dan reduction cognac merica Kampot hijau.',
     flavorProfileId: 'Halus, empuk seperti sutra, merica hangat',
     provenanceId: 'Peternakan Heritage Charolais, Prancis',
-    pairingId: 'Lemon Royale (€10) atau Burgundy Pinot Noir', allergensId: 'Susu, Sulfit',
+    pairingId: 'Lemon Royale (€10) atau Burgundy Pinot Noir', allergensId: 'Susy, Sulfit',
     ingredientsId: ['Tenderloin Charolais Potongan Tengah', 'Pommes Purée Sutra', 'Jus Merica Kampot Hijau', 'Bawang Cipollini Hangus', 'Infusi Thyme']
   },
   {
@@ -84,7 +84,7 @@ export const MENU_DATA = [
     descriptionId: 'Tenderloin utama ditaburi truffle hitam musim dingin Périgord, emulsi foie gras, jus morel liar, dan bisikan daun emas 24 karat yang dapat dimakan.',
     flavorProfileId: 'Bumi, aromatik, aroma hutan yang mewah',
     provenanceId: 'Reserve Limousin & Truffle Périgord',
-    pairingId: 'Emerald Matcha Latte (€11) atau Barolo Tua', allergensId: 'Susu, Sulfit',
+    pairingId: 'Emerald Matcha Latte (€11) atau Barolo Tua', allergensId: 'Susy, Sulfit',
     ingredientsId: ['Tenderloin Sapi Limousin', 'Truffle Hitam Musim Dingin Périgord', 'Daun Emas 24k yang Dapat Dimakan', 'Reduction Morel Liar', 'Glasir Bawang Merah Panggang']
   },
   {
@@ -126,7 +126,7 @@ export const MENU_DATA = [
     descriptionId: 'Matcha upacara Uji penggilingan batu dikocok hingga micro-foam sempurna dengan oat organik atau susu Hokkaido dan sentuhan madu akasia putih.',
     flavorProfileId: 'Umami sutra, manis sayur, akhir yang tenang',
     provenanceId: 'Uji, Kyoto, Jepang',
-    pairingId: 'Pasangan untuk Raspberry Pistachio Royale', allergensId: 'Susu opsional (oat tersedia)',
+    pairingId: 'Pasangan untuk Raspberry Pistachio Royale', allergensId: 'Susy opsional (oat tersedia)',
     ingredientsId: ['Matcha Upacara Kelas Satu Uji', 'Oat Organik atau Susu Hokkaido', 'Madu Akasia Luksemburg', 'Micro-Foam Bambu Chasen']
   },
   {
@@ -154,7 +154,7 @@ export const MENU_DATA = [
     descriptionId: 'Kue cokelat hitam Valrhona 72% hangat dengan inti ganache cair, gelato vanili Madagaskar, coulis raspberry, dan daun emas 24k.',
     flavorProfileId: 'Cokelat pahit-manis pekat, kontras hangat–dingin',
     provenanceId: 'Valrhona Guanaja & Vanili Madagaskar',
-    pairingId: 'Emerald Matcha Latte (€11) atau Port Tawny Vintage', allergensId: 'Susu, Telur, Gluten',
+    pairingId: 'Emerald Matcha Latte (€11) atau Port Tawny Vintage', allergensId: 'Susy, Telur, Gluten',
     ingredientsId: ['Cokelat Hitam Valrhona Guanaja 72%', 'Gelato Polong Vanili Madagaskar', 'Coulis Raspberry Segar', 'Tuile Biji Kakao', 'Daun Emas 24k yang Dapat Dimakan']
   },
   {
@@ -168,7 +168,7 @@ export const MENU_DATA = [
     descriptionId: 'Custard vanili ganda yang sutra dengan polong vanili Tahiti dan Bourbon, dibakar di meja menjadi kerak gula demerara amber seperti kaca, dengan buah beri segar.',
     flavorProfileId: 'Kerak karamel renyah, custard vanili bunga',
     provenanceId: 'Vanili Tahiti & Krim Normandia',
-    pairingId: 'Golden Passion (€12) atau Sauternes', allergensId: 'Susu, Telur',
+    pairingId: 'Golden Passion (€12) atau Sauternes', allergensId: 'Susy, Telur',
     ingredientsId: ['Krim Ganda Normandia', 'Polong Vanili Tahiti & Bourbon', 'Kuning Telur Organik Kampung', 'Kerak Demerara Amber yang Dibakar']
   },
   {
@@ -182,7 +182,7 @@ export const MENU_DATA = [
     descriptionId: 'Mousseline pistachio Bronte Sisilia yang lembut di atas dacquoise almond renyah, inti confit raspberry cerah, dilapisi kilau zamrud dan daun emas.',
     flavorProfileId: 'Kacang panggang yang dalam, asam buah beri cerah',
     provenanceId: 'Pistachio DOP Bronte & Raspberry Ardennes',
-    pairingId: 'Royal Berry Sparkle (€14)', allergensId: 'Kacang pohon (pistachio, almond), Susu, Telur',
+    pairingId: 'Royal Berry Sparkle (€14)', allergensId: 'Kacang pohon (pistachio, almond), Susy, Telur',
     ingredientsId: ['Pasta Pistachio DOP Bronte Sisilia', 'Confit Raspberry Ardennes', 'Spons Dacquoise Almond', 'Velvet Cokelat Putih', 'Daun Emas 24k']
   },
   {
@@ -196,7 +196,7 @@ export const MENU_DATA = [
     descriptionId: 'Seribu lapisan pastry puff mentega Isigny yang dikaramelkan, diisi krim diplomat vanili-tonka yang ringan dan sirup butterscotch mentega asin.',
     flavorProfileId: 'Pastry renyah pecah, krim tonka aromatik',
     provenanceId: 'Puff Mentega Isigny & Krim Diplomat',
-    pairingId: 'Lemon Royale (€10) atau Espresso', allergensId: 'Gluten, Susu, Telur, Kacang pohon',
+    pairingId: 'Lemon Royale (€10) atau Espresso', allergensId: 'Gluten, Susy, Telur, Kacang pohon',
     ingredientsId: ['Pastry Puff Isigny yang Dikaramelkan', 'Krim Diplomat Vanili-Tonka', 'Butterscotch Mentega Asin Normandia', 'Praline Hazelnut Panggang']
   },
   {
@@ -212,7 +212,7 @@ export const MENU_DATA = [
     flavorProfileId: 'Progresi lengkap lima hidangan',
     provenanceId: 'Diracik oleh Executive Chef Laurent Beaumont',
     pairingId: 'Termasuk Royal Berry Sparkle; flight sommelier opsional (+€65)',
-    allergensId: 'Susu, Telur, Gluten (adaptasi risotto vegetarian tersedia)',
+    allergensId: 'Susy, Telur, Gluten (adaptasi risotto vegetarian tersedia)',
     ingredientsId: ["Amuse-Bouche Koki", 'Porsi Mencicipi Wagyu Jepang', 'Risotto Parmesan Truffle', 'Royal Berry Sparkle', 'Midnight Chocolate Fondant']
   }
 ];

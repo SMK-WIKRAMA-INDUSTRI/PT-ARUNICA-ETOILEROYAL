@@ -133,38 +133,6 @@ export function saveLocalBooking(booking) {
   return next;
 }
 
-export function updateLocalBookingStatus(bookingRef, status) {
-  const next = read(BOOKINGS_KEY).map((entry) =>
-    entry.bookingRef === bookingRef ? { ...entry, status } : entry
-  );
-  write(BOOKINGS_KEY, next);
-  return next.find((entry) => entry.bookingRef === bookingRef) || null;
-}
-
-export async function updateBookingStatusOnServer(bookingRef, status) {
-  updateLocalBookingStatus(bookingRef, status);
-  if (isSupabaseConfigured && supabase) {
-    try {
-      await supabase.from('bookings').update({ status }).eq('booking_ref', bookingRef);
-    } catch (err) {
-      console.warn('Booking status update in Supabase failed:', err?.message || err);
-    }
-  }
-  const explicit = (import.meta.env.VITE_PAYMENT_PROXY_URL || '').trim();
-  const base = explicit ? explicit.replace(/\/+$/, '') : '';
-  if (base) {
-    try {
-      await fetch(`${base}/bookings/status`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ bookingRef, status })
-      });
-    } catch {
-      /* local/supabase update already handled */
-    }
-  }
-}
-
 export async function pushBookingToSupabase(booking, user) {
   if (!isSupabaseConfigured || !supabase || !user || user.isDemo) return false;
   const { error } = await supabase.from('bookings').insert({
