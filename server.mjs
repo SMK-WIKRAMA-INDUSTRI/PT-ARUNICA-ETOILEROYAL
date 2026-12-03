@@ -281,13 +281,6 @@ async function handleConcierge(req, res) {
     return;
   }
 
-  // Pipe the provider SSE stream through so the browser can render tokens while
-  // they are being generated instead of waiting for a full completion.
-  res.writeHead(200, {
-    'Content-Type': 'text/event-stream; charset=utf-8',
-    'Cache-Control': 'no-cache, no-transform',
-    'Access-Control-Allow-Origin': ALLOWED_ORIGIN
-  });
   const reader = upstream.body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
@@ -322,11 +315,10 @@ async function handleConcierge(req, res) {
   if (!streamFailed) {
     try { await reader.cancel(); } catch { /* ignore */ }
   }
-  res.end('data: [DONE]\n\n');
 
   const content = String(raw || '').trim();
   if (!content) {
-    // Nothing was generated; the client will fall back to the grounded reply.
+    send(res, 502, { error: 'The concierge service returned an empty reply.' });
     return;
   }
 
@@ -340,6 +332,8 @@ async function handleConcierge(req, res) {
     // Plain-text fallback: still safe, just without recommendation cards.
     text = content.replace(/recommendedIds\s*:\s*\[[^\]]*\]/i, '').trim();
   }
+
+  send(res, 200, { text, recommendedIds });
 }
 
 // ── Midtrans sandbox payment proxy ──────────────────────────────────────────
