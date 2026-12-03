@@ -3,6 +3,8 @@ import Dialog from './components/Dialog.jsx';
 import { useI18n } from './i18n.jsx';
 import { useCatalog } from './lib/catalog.jsx';
 import { pushBookingToSupabase, saveLocalBooking } from './lib/orders.js';
+import { logUserActivity } from './lib/activityLog.js';
+import { parseGuestCount, useSeatStats } from './lib/seats.js';
 
 const SALON = 'Salon Privé Royal';
 const BIG_PARTY = '8–16 Guests (Salon Privé Royal)';
@@ -42,6 +44,7 @@ export default function Reservation({ form, setForm, lang, currency, user, onReq
   const closed = form.date && times.length === 0;
   const availableTimes = times.filter((time) => period === 'lunch' ? time < '16:00' : time >= '16:00');
   const restaurant = localizeRestaurant(lang);
+  const { totalSeats, remainingSeats } = useSeatStats(restaurant?.totalSeats ?? 60);
   const dish = localizeDish(products.find((m) => m.id === form.dishId) || products[0], lang, currency);
 
   useEffect(() => {
@@ -113,6 +116,12 @@ export default function Reservation({ form, setForm, lang, currency, user, onReq
     if (!closed && !form.time) {
       nextErrors.time = t('fieldRequiredTime');
     }
+    const requestedSeats = parseGuestCount(form.guests);
+    if (totalSeats > 0 && requestedSeats > remainingSeats) {
+      nextErrors.guests = isId
+        ? `Kursi tidak mencukupi. Sisa ${remainingSeats} dari ${totalSeats} kursi.`
+        : `Not enough seats available. ${remainingSeats} of ${totalSeats} seats left.`;
+    }
 
     const fieldOrder = [
       ['name', 'r-name'],
@@ -166,6 +175,12 @@ export default function Reservation({ form, setForm, lang, currency, user, onReq
     };
     saveLocalBooking(booking);
     pushBookingToSupabase(booking, user);
+    logUserActivity({
+      type: 'reservation',
+      action: 'Mengirim reservasi meja',
+      detail: `${booking.guests} · ${booking.bookingDate} ${booking.bookingTime} (${booking.seating})`,
+      userEmail: user?.email || booking.guestEmail,
+    });
     const body = [
       t('reservationRequest'),
       '',
@@ -210,7 +225,9 @@ export default function Reservation({ form, setForm, lang, currency, user, onReq
         <div className="schedule-picker">
           <div className="schedule-heading">
             <div><p className="hero-eyebrow">{t('pickService')}</p><h3>{t('chooseSeating')}</h3></div>
-            <span className="schedule-note">{t('confirmedPersonally')}</span>
+            <span className="schedule-note">
+              {t('confirmedPersonally')} · {isId ? `Sisa ${remainingSeats}/${totalSeats} kursi` : `${remainingSeats}/${totalSeats} seats left`}
+            </span>
           </div>
           <div className="schedule-cards">
             <button type="button" className="schedule-card" aria-pressed={period === 'lunch'} disabled={Boolean(closed) || Boolean(form.date && new Date(`${form.date}T12:00:00`).getDay() !== 6)} onClick={() => { setPeriod('lunch'); if (times.includes('12:00')) setForm((f) => ({ ...f, time: '12:00' })); }}>

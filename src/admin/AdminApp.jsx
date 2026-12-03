@@ -8,6 +8,7 @@ import { fetchAdminBookings, fetchAdminOrders, readLocalBookings, readLocalOrder
 import { navigate } from '../lib/router.js';
 import { isSupabaseConfigured, supabase } from '../lib/supabase.js';
 import { clearLocalActivityLogs, loadActivityLogs } from '../lib/activityLog.js';
+import { useSeatStats } from '../lib/seats.js';
 
 const STATUS_LABEL = {
   pending: 'Pending', paid: 'Paid', 'demo-paid': 'Demo paid', failed: 'Failed',
@@ -116,6 +117,7 @@ export default function AdminApp() {
   const paidOrders = orders.filter((order) => ['paid', 'demo-paid', 'served'].includes(order.status));
   const revenue = paidOrders.reduce((sum, order) => sum + (Number(order.subtotalIdr) || 0), 0);
   const pendingOrders = orders.filter((order) => order.status === 'pending').length;
+  const seatStats = useSeatStats(profile.totalSeats, bookings);
 
   const navItems = useMemo(() => [
     { id: 'overview', label: t('dashboard'), icon: '▦' },
@@ -312,6 +314,7 @@ export default function AdminApp() {
                 <div className="admin-stat"><span>{t('paidOrders')}</span><b>{paidOrders.length}</b></div>
                 <div className="admin-stat"><span>{t('pendingOrders')}</span><b>{pendingOrders}</b></div>
                 <div className="admin-stat"><span>{t('bookingRequests')}</span><b>{bookings.length}</b></div>
+                <div className="admin-stat"><span>{lang === 'ID' ? 'Sisa Kursi' : 'Available Seats'}</span><b>{seatStats.remainingSeats} / {seatStats.totalSeats}</b></div>
                 <div className="admin-stat"><span>{t('products')}</span><b>{products.length}</b></div>
                 <div className="admin-stat"><span>{t('categories')}</span><b>{categories.length}</b></div>
               </div>
@@ -586,7 +589,16 @@ export default function AdminApp() {
                   <label className="field admin-span-2"><span>{t('taglineId')}</span><input value={profileDraft.taglineId} onChange={(e) => setProfileDraft({ ...profileDraft, taglineId: e.target.value })} /></label>
                   <label className="field admin-span-2"><span>{t('address')}</span><input value={profileDraft.address} onChange={(e) => setProfileDraft({ ...profileDraft, address: e.target.value })} /></label>
                   <label className="field"><span>{t('phone')}</span><input value={profileDraft.phone} onChange={(e) => setProfileDraft({ ...profileDraft, phone: e.target.value })} /></label>
-                  <label className="field"><span>{t('heroImage')}</span><input value={profileDraft.heroImage} placeholder="https://…" onChange={(e) => setProfileDraft({ ...profileDraft, heroImage: e.target.value })} /></label>
+                  <label className="field">
+                    <span>{lang === 'ID' ? 'Jumlah Total Kursi' : 'Total Seats'} ({lang === 'ID' ? `Terpesan ${seatStats.bookedSeats} · Sisa ${seatStats.remainingSeats}` : `Booked ${seatStats.bookedSeats} · Left ${seatStats.remainingSeats}`})</span>
+                    <input
+                      type="number"
+                      min="0"
+                      value={profileDraft.totalSeats ?? 60}
+                      onChange={(e) => setProfileDraft({ ...profileDraft, totalSeats: Math.max(0, Number(e.target.value) || 0) })}
+                    />
+                  </label>
+                  <label className="field admin-span-2"><span>{t('heroImage')}</span><input value={profileDraft.heroImage} placeholder="https://…" onChange={(e) => setProfileDraft({ ...profileDraft, heroImage: e.target.value })} /></label>
                   <label className="field admin-span-2"><span>{t('dressCode')}</span><textarea rows="2" value={profileDraft.dressCode} onChange={(e) => setProfileDraft({ ...profileDraft, dressCode: e.target.value })} /></label>
                   <label className="field admin-span-2"><span>{t('dressCodeId')}</span><textarea rows="2" value={profileDraft.dressCodeId} onChange={(e) => setProfileDraft({ ...profileDraft, dressCodeId: e.target.value })} /></label>
                 </div>

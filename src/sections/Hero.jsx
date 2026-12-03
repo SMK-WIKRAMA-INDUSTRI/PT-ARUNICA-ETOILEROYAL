@@ -1,6 +1,7 @@
 import { Decor, Garnish } from '../components/Garnish.jsx';
 import { imageFallbackUrl, imageFor } from '../foodImages.js';
 import { useI18n } from '../i18n.jsx';
+import { useSeatStats } from '../lib/seats.js';
 
 // Ingredients scattered around the hero. Higher depth = moves faster on scroll
 // and with the pointer, which gives the layered parallax feel.
@@ -15,7 +16,8 @@ const DECOR = [
 ];
 
 export default function Hero({ dish, dishIndex = 0, restaurant, status }) {
-  const { t } = useI18n();
+  const { t, isId } = useI18n();
+  const { totalSeats, remainingSeats } = useSeatStats(restaurant?.totalSeats ?? 60);
   const plateSrc = `${import.meta.env.BASE_URL}hero-plate.jpg`;
 
   return (
@@ -37,7 +39,7 @@ export default function Hero({ dish, dishIndex = 0, restaurant, status }) {
           </div>
           <ul className="hero-trust rise" style={{ '--d': 4 }}>
             <li><span className={`status-dot ${status.open ? 'is-open' : ''}`} aria-hidden="true" />{status.label}</li>
-            <li>{t('heroSeats')}</li>
+            <li>{isId ? `Sisa ${remainingSeats} / ${totalSeats} kursi` : `${remainingSeats} / ${totalSeats} seats available`}</li>
           </ul>
         </div>
 

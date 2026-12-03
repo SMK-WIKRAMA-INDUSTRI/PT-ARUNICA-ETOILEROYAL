@@ -347,3 +347,5 @@ create policy "user_activities: public insert" on public.user_activities for ins
 drop policy if exists "user_activities: admin read" on public.user_activities;
 create policy "user_activities: admin read" on public.user_activities for select to authenticated
   using (public.is_admin());
+
+alter table public.restaurant_profile add column if not exists total_seats integer not null default 60;
