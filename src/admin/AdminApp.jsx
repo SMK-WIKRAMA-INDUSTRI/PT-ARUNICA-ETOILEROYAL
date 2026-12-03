@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import AuthModal from '../components/AuthModal.jsx';
 import { imageFallbackUrl, imageFor } from '../foodImages.js';
+import { useTheme } from '../hooks.js';
 import { useI18n } from '../i18n.jsx';
 import { useAuth } from '../lib/auth.jsx';
 import { useCatalog } from '../lib/catalog.jsx';
@@ -48,6 +49,8 @@ const blankProduct = {
 
 export default function AdminApp() {
   const { t, fmt, lang } = useI18n();
+  const [theme, toggleTheme] = useTheme();
+  const navigateSite = () => navigate('site');
   const { user, isAdmin, ready: authReady, signOut } = useAuth();
   const catalog = useCatalog();
   const {
@@ -377,7 +380,6 @@ export default function AdminApp() {
           </div>
           <div className="admin-topbar-actions">
             <span className="admin-source" title={t('storageSource')}>{source === 'supabase' ? 'Supabase' : source === 'demo' ? t('demoData') : 'Local'}</span>
-<<<<<<< HEAD
             <button type="button" className="btn btn-quiet btn-sm" onClick={toggleTheme} aria-pressed={theme === 'dark'}>
               {theme === 'dark' ? <Sun size={14} aria-hidden="true" /> : <Moon size={14} aria-hidden="true" />}
               <span>{theme === 'dark' ? t('light') : t('dark')}</span>
@@ -386,9 +388,6 @@ export default function AdminApp() {
               <RefreshCw size={14} className={loading ? 'spin' : ''} aria-hidden="true" />
               <span>{t('refresh')}</span>
             </button>
-=======
-            <button type="button" className="btn btn-quiet btn-sm" onClick={load}>{loading ? '…' : `↻ ${t('refresh')}`}</button>
->>>>>>> fbcd56735a6c91bea21d9616d926f829fa72b068
           </div>
         </header>
 

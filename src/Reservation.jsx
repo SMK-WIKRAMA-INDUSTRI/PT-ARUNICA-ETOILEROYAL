@@ -1,9 +1,6 @@
 import { useMemo, useState, useEffect } from 'react';
-<<<<<<< HEAD
-import { CalendarCheck2, Flame, Sparkles, Sun } from 'lucide-react';
-=======
+import { CalendarCheck2, Check, Flame, Sparkles, Sun } from 'lucide-react';
 import Dialog from './components/Dialog.jsx';
->>>>>>> fbcd56735a6c91bea21d9616d926f829fa72b068
 import { useI18n } from './i18n.jsx';
 import { useCatalog } from './lib/catalog.jsx';
 import { pushBookingToSupabase, saveLocalBooking } from './lib/orders.js';
@@ -46,7 +43,9 @@ export default function Reservation({ form, setForm, lang, currency, user, onReq
   const closed = form.date && times.length === 0;
   const availableTimes = times.filter((time) => (period === 'lunch' ? time < '16:00' : time >= '16:00'));
   const restaurant = localizeRestaurant(lang);
-  const dish = localizeDish(products.find((m) => m.id === form.dishId) || products[0], lang, currency);
+  const dish = localizeDish(products.find((m) => m.id === form.dishId) || products[0], lang, currency) || {
+    id: form.dishId || '', name: 'Menu Selection', price: 0
+  };
 
   useEffect(() => {
     if (period === 'lunch' && form.date && new Date(`${form.date}T12:00:00`).getDay() !== 6) {
@@ -146,11 +145,7 @@ export default function Reservation({ form, setForm, lang, currency, user, onReq
       if (firstInvalidId) document.getElementById(firstInvalidId)?.focus();
       return;
     }
-<<<<<<< HEAD
-=======
     setFieldErrors({});
-    // Booking is a long-term commitment: members only. Food orders stay guest-friendly.
->>>>>>> fbcd56735a6c91bea21d9616d926f829fa72b068
     if (!user) {
       setError(t('bookingLoginBody'));
       onRequireLogin?.('booking');
@@ -421,7 +416,7 @@ export default function Reservation({ form, setForm, lang, currency, user, onReq
       >
         {confirmedBooking && (
           <div className="booking-success-content">
-            <div className="booking-success-badge" aria-hidden="true">✓</div>
+            <div className="booking-success-badge" aria-hidden="true"><Check size={20} strokeWidth={2} /></div>
             <h2 id="booking-success-title" className="booking-success-title">{t('bookingPopupTitle')}</h2>
             <p className="booking-success-sub">{t('bookingPopupSubtitle')}</p>
             <dl className="facts booking-success-facts">

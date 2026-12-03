@@ -294,7 +294,8 @@ async function handleConcierge(req, res) {
   let raw = '';
   let streamFailed = false;
   try {
-    // Consume the SSE stream chunk by chunk and accumulate the JSON answer.
+    // Pipe upstream SSE delta tokens directly to the browser while accumulating
+    // the full answer for server-side validation/logging.
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
@@ -310,7 +311,10 @@ async function handleConcierge(req, res) {
         try {
           const json = JSON.parse(data);
           const delta = json?.choices?.[0]?.delta?.content;
-          if (typeof delta === 'string' && delta) raw += delta;
+          if (typeof delta === 'string' && delta) {
+            raw += delta;
+            res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: delta } }] })}\n\n`);
+          }
         } catch { /* partial JSON chunk, keep accumulating */ }
       }
       if (chunkDone) break;

@@ -46,28 +46,32 @@ test.beforeEach(async ({ page }) => {
   await useEnglishDollars(page);
 });
 
-test('the menu shows one dish at a time with its ingredients', async ({ page }) => {
+test('the menu opens tasting notes with ingredients from the flipbook', async ({ page }) => {
   await page.locator('#menu').scrollIntoViewIfNeeded();
-  const index = page.locator('.menu-index');
-  await index.getByRole('button', { name: /Royal Tomahawk Steak/ }).click();
-  await expect(index.getByRole('button', { name: /Royal Tomahawk Steak/ })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('.menu-detail-title')).toHaveText('Royal Tomahawk Steak');
-  await expect(page.locator('.menu-detail .ingredients li').first()).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Book with this dish' })).toBeVisible();
+  const tomahawkPage = page.locator('.book-page').filter({ hasText: 'Royal Tomahawk Steak' }).first();
+  await expect(tomahawkPage).toBeVisible();
+  await tomahawkPage.getByRole('button', { name: 'Tasting notes' }).click();
+
+  const modal = page.locator('.dish-editorial-modal');
+  await expect(modal).toBeVisible();
+  await expect(modal.locator('#dish-title')).toHaveText('Royal Tomahawk Steak');
+  await expect(modal.locator('.ingredients li').first()).toBeVisible();
+  await expect(modal.getByRole('button', { name: 'Book with this dish' })).toBeVisible();
+  await page.keyboard.press('Escape');
 
   expect(pageErrorsByPage.get(page)).toEqual([]);
   expect(consoleErrorsByPage.get(page)).toEqual([]);
 });
 
-test('steps through the menu with the plate arrows', async ({ page }) => {
+test('steps through the menu with the flipbook pagination controls', async ({ page }) => {
   await page.locator('#menu').scrollIntoViewIfNeeded();
-  const plate = page.locator('.menu-plate.is-current img');
+  const plate = page.locator('.book-page .book-image img').first();
   await expect(plate).toBeVisible();
   await expect.poll(() => plate.evaluate((image) => image.naturalWidth)).toBeGreaterThan(0);
-  const first = await page.locator('.menu-detail-title').textContent();
-  await page.getByRole('button', { name: 'Next dish' }).click();
-  await expect(page.locator('.menu-count')).toContainText('02');
-  await expect(page.locator('.menu-detail-title')).not.toHaveText(first);
+  const first = await page.locator('.book-page .book-title').first().textContent();
+  await page.getByRole('button', { name: /Next/i }).first().click();
+  await expect(page.locator('.flipbook-progress')).toContainText('02');
+  await expect(page.locator('.book-page .book-title').first()).not.toHaveText(first);
 });
 
 test('opens the AI sommelier and adds a recommendation to the reservation', async ({ page }) => {
@@ -80,15 +84,15 @@ test('opens the AI sommelier and adds a recommendation to the reservation', asyn
   await expect(page.locator('.msg-assistant').last()).toContainText('Royal Tomahawk Steak');
 });
 
-test('allows a mobile swipe to change the dish', async ({ page }, testInfo) => {
+test('allows a mobile swipe to change the flipbook spread', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'mobile-chromium', 'Mobile viewport coverage only');
-  const carousel = page.locator('.menu-carousel');
-  await carousel.scrollIntoViewIfNeeded();
-  const box = await carousel.boundingBox();
-  await carousel.dispatchEvent('pointerdown', { pointerId: 1, pointerType: 'touch', clientX: box.x + box.width * 0.8 });
-  await carousel.dispatchEvent('pointerup', { pointerId: 1, pointerType: 'touch', clientX: box.x + box.width * 0.2 });
-  await expect(page.locator('.menu-count')).toContainText('02');
-  await expect(page.locator('.menu-plate.is-current img')).toBeVisible();
+  const spread = page.locator('.flipbook-spread');
+  await spread.scrollIntoViewIfNeeded();
+  const box = await spread.boundingBox();
+  await spread.dispatchEvent('pointerdown', { pointerId: 1, pointerType: 'touch', clientX: box.x + box.width * 0.8 });
+  await spread.dispatchEvent('pointerup', { pointerId: 1, pointerType: 'touch', clientX: box.x + box.width * 0.2 });
+  await expect(page.locator('.flipbook-progress')).toContainText('02');
+  await expect(page.locator('.book-page .book-image img').first()).toBeVisible();
 });
 
 test('validates reservation fields before preparing an email', async ({ page }) => {

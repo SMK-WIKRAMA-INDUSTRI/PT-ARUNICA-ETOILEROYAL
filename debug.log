@@ -32,3 +32,39 @@
 [1203/072451.490:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
 [1203/072451.504:ERROR:ui\gl\angle_platform_impl.cc:34] vulkan_icd.cpp:157 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
 [1203/072452.507:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1203/083803.448:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1203/083803.513:ERROR:ui\gl\angle_platform_impl.cc:34] vulkan_icd.cpp:157 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1203/083805.782:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1203/083805.799:ERROR:ui\gl\angle_platform_impl.cc:34] vulkan_icd.cpp:157 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1203/083806.824:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1203/083806.829:ERROR:ui\gl\angle_platform_impl.cc:34] vulkan_icd.cpp:157 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1203/083807.833:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1203/083807.848:ERROR:ui\gl\angle_platform_impl.cc:34] vulkan_icd.cpp:157 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1203/083808.873:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1203/083808.884:ERROR:ui\gl\angle_platform_impl.cc:34] vulkan_icd.cpp:157 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1203/083809.909:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1203/083809.916:ERROR:ui\gl\angle_platform_impl.cc:34] vulkan_icd.cpp:157 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1203/083810.933:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1203/083810.949:ERROR:ui\gl\angle_platform_impl.cc:34] vulkan_icd.cpp:157 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1203/083811.983:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1203/083811.997:ERROR:ui\gl\angle_platform_impl.cc:34] vulkan_icd.cpp:157 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1203/083813.005:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1203/083813.015:ERROR:ui\gl\angle_platform_impl.cc:34] vulkan_icd.cpp:157 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1203/083814.008:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1203/083814.019:ERROR:ui\gl\angle_platform_impl.cc:34] vulkan_icd.cpp:157 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1203/083815.030:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1203/083815.037:ERROR:ui\gl\angle_platform_impl.cc:34] vulkan_icd.cpp:157 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1203/083816.044:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1203/083816.054:ERROR:ui\gl\angle_platform_impl.cc:34] vulkan_icd.cpp:157 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1203/083817.059:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1203/083817.072:ERROR:ui\gl\angle_platform_impl.cc:34] vulkan_icd.cpp:157 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1203/083818.078:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1203/083818.086:ERROR:ui\gl\angle_platform_impl.cc:34] vulkan_icd.cpp:157 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1203/083819.107:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1203/083819.121:ERROR:ui\gl\angle_platform_impl.cc:34] vulkan_icd.cpp:157 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1203/083820.109:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1203/083820.120:ERROR:ui\gl\angle_platform_impl.cc:34] vulkan_icd.cpp:157 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1203/083821.127:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1203/083821.138:ERROR:ui\gl\angle_platform_impl.cc:34] vulkan_icd.cpp:157 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1203/083822.168:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1203/083822.176:ERROR:ui\gl\angle_platform_impl.cc:34] vulkan_icd.cpp:157 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.

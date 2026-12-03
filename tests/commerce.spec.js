@@ -27,7 +27,7 @@ async function signInDemo(page, role) {
 }
 
 async function addMenuDishToCart(page) {
-  await page.locator('.menu-detail').getByRole('button', { name: /Add to cart/ }).click();
+  await page.locator('.flipbook-spread .cart-add').first().click();
   await expect(page.locator('.cart-badge')).toHaveText('1');
 }
 

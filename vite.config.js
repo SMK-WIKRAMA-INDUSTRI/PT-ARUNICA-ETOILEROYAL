@@ -6,7 +6,15 @@ export default defineConfig({
   base: '/Ai-Chatbot-Restaurant/',
   envPrefix: ['VITE_', 'API_'],
   optimizeDeps: {
-    include: ['three', 'framer-motion', 'lucide-react', '@supabase/supabase-js']
+    include: [
+      'three',
+      'three/examples/jsm/environments/RoomEnvironment.js',
+      'gsap',
+      'gsap/ScrollTrigger',
+      'framer-motion',
+      'lucide-react',
+      '@supabase/supabase-js'
+    ]
   },
   build: {
     chunkSizeWarningLimit: 800,

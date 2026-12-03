@@ -109,7 +109,8 @@ async function readConciergeStream(res, onToken) {
   const content = String(raw || '').trim();
   if (!content) throw new Error('The concierge service returned an empty reply.');
   try {
-    const parsed = JSON.parse(content);
+    const cleaned = content.replace(/^```(?:json)?\s*|\s*```$/g, '');
+    const parsed = JSON.parse(cleaned);
     const text = typeof parsed?.text === 'string' && parsed.text.trim() ? parsed.text.trim() : content;
     const recommendedIds = Array.isArray(parsed?.recommendedIds)
       ? parsed.recommendedIds.filter((id) => MENU_DATA.some((dish) => dish.id === id)).slice(0, 3)
