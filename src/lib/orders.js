@@ -129,6 +129,31 @@ export function saveLocalBooking(booking) {
   return write(BOOKINGS_KEY, [booking, ...current]);
 }
 
+export function updateLocalBookingStatus(bookingRef, status) {
+  const next = read(BOOKINGS_KEY).map((entry) =>
+    entry.bookingRef === bookingRef ? { ...entry, status } : entry
+  );
+  write(BOOKINGS_KEY, next);
+  return next.find((entry) => entry.bookingRef === bookingRef) || null;
+}
+
+export async function updateBookingStatusOnServer(bookingRef, status) {
+  updateLocalBookingStatus(bookingRef, status);
+  const explicit = (import.meta.env.VITE_PAYMENT_PROXY_URL || '').trim();
+  const base = explicit ? explicit.replace(/\/+$/, '') : '';
+  if (base) {
+    try {
+      await fetch(`${base}/bookings/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ bookingRef, status })
+      });
+    } catch {
+      /* local update already persisted */
+    }
+  }
+}
+
 export async function pushBookingToSupabase(booking, user) {
   if (!isSupabaseConfigured || !supabase || !user || user.isDemo) return false;
   const { error } = await supabase.from('bookings').insert({

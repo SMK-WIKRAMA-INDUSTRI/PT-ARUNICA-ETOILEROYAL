@@ -1,4 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import { Mic, Phone, PhoneOff, Send, Sparkles, Square, X } from 'lucide-react';
+import { LANGUAGES, useI18n } from './i18n.jsx';
+import { askConcierge } from './concierge.js';
+import { imageFallbackUrl, imageFor } from './foodImages.js';
+import { useCatalog } from './lib/catalog.jsx';
+import { useDialog } from './hooks.js';
 
 const AGENT_NAME = 'Fitri';
 const CALL_RULES = [
@@ -9,7 +15,7 @@ const CALL_RULES = [
   'Jangan membuka jawaban dengan sapaan atau ucapan terima kasih sudah menunggu, karena aplikasi sudah mengucapkannya.',
   'Tulis angka, jam, dan harga dengan huruf, misalnya sepuluh ribu rupiah atau pukul sembilan pagi.',
   'Jangan memakai daftar, tanda bintang, atau simbol lain.',
-].join('\\n');
+].join('\n');
 const CHECKING_LINES_BY_LANG = {
   ID: ['Oke Kak, sebentar ya, saya cek dulu.', 'Baik Kak, saya cek terlebih dahulu ya.', 'Hmm, sebentar ya Kak, saya lihat datanya dulu.'],
   EN: ['Sure, one moment while I check.', 'Okay, let me look that up for you.', 'Hmm, just a second while I check.'],
@@ -23,20 +29,18 @@ const THANKS_FOR_WAITING_LINES_BY_LANG = {
   EN: ['Thanks for waiting.', 'Alright, I checked that for you.'],
 };
 const SMALL_TALK_BY_LANG = {
-  ID: /^(halo|hai|oke|ok|baik|siap|sip|iya|ya|makasih|terima kasih)\\b/i,
-  EN: /^(hi|hello|hey|ok|okay|thanks|thank you|yes|yeah|sure)\\b/i,
+  ID: /^(halo|hai|oke|ok|baik|siap|sip|iya|ya|makasih|terima kasih)\b/i,
+  EN: /^(hi|hello|hey|ok|okay|thanks|thank you|yes|yeah|sure)\b/i,
 };
 const CHECKING_DELAY_MS = 1000;
 const STILL_CHECKING_DELAY_MS = 6000;
 const DEEPGRAM_SPEAK_URL = 'https://api.deepgram.com/v2/speak?model=flux-fitri-id&encoding=mp3';
 const MAX_CALL_SECONDS = 300;
-import { LANGUAGES, useI18n } from './i18n.jsx';
-import { askConcierge } from './concierge.js';
-import { imageFallbackUrl, imageFor } from './foodImages.js';
-import { useCatalog } from './lib/catalog.jsx';
-import { useDialog } from './hooks.js';
 
-export default function Concierge({ open, onClose, lang, onLang, currency, messages, typing, error, providerLabel, onSend, onAppendMessage, onUpdateAssistantMessage, onPickDish, onAddDish }) {
+export default function Concierge({
+  open, onClose, lang, onLang, currency, messages, typing, error,
+  providerLabel, onSend, onAppendMessage, onUpdateAssistantMessage, onPickDish, onAddDish
+}) {
   const { t, fmt } = useI18n();
   const { products, localizeDish } = useCatalog();
   const panelRef = useRef(null);
@@ -44,23 +48,25 @@ export default function Concierge({ open, onClose, lang, onLang, currency, messa
   const endRef = useRef(null);
   const formRef = useRef(null);
   const [draft, setDraft] = useState('');
-  const [voiceStatus, setVoiceStatus] = useState('idle'); // idle | connecting | recording | transcribing
+  const [voiceStatus, setVoiceStatus] = useState('idle');
   const [voiceError, setVoiceError] = useState('');
   const voiceStatusRef = useRef('idle');
   const dictationRef = useRef({ socket: null, stream: null, recorder: null, typedText: '', finalText: '', interimText: '', stopping: false, timer: null });
   useEffect(() => { voiceStatusRef.current = voiceStatus; }, [voiceStatus]);
 
-  const [callStatus, setCallStatus] = useState('off'); // off | connecting | listening | thinking | speaking
+  const [callStatus, setCallStatus] = useState('off');
   const [callTranscript, setCallTranscript] = useState('');
   const [callDuration, setCallDuration] = useState(0);
   const [callError, setCallError] = useState('');
   const callStatusRef = useRef('off');
   const callRef = useRef({ socket: null, stream: null, recorder: null, finalText: '', interimText: '', turnEnded: false, keepAliveTimer: null, durationTimer: null, timer: null });
   const audioUrlCacheRef = useRef(new Map());
+
   const setCallState = (nextStatus) => {
     callStatusRef.current = nextStatus;
     setCallStatus(nextStatus);
   };
+
   useEffect(() => {
     return () => {
       const d = dictationRef.current;
@@ -70,7 +76,14 @@ export default function Concierge({ open, onClose, lang, onLang, currency, messa
       if (d.socket && d.socket.readyState === WebSocket.OPEN) { try { d.socket.close(); } catch { /* ignore */ } }
     };
   }, []);
+
   useDialog({ open, onClose, containerRef: panelRef, initialRef: inputRef, trap: true });
+
+  useEffect(() => {
+    if (open) {
+      requestAnimationFrame(() => endRef.current?.scrollIntoView({ block: 'end' }));
+    }
+  }, [open, messages.length, typing]);
 
   if (!open) return null;
 
@@ -209,7 +222,6 @@ export default function Concierge({ open, onClose, lang, onLang, currency, messa
     else if (voiceStatus === 'idle') startRecording();
   };
 
-  // ---------- Tingkat 4: panggilan suara ----------
   const buildGreeting = () => {
     const hour = new Date().getHours();
     if (lang === 'ID') {
@@ -222,7 +234,6 @@ export default function Concierge({ open, onClose, lang, onLang, currency, messa
 
   const activeLang = lang === 'ID' ? 'ID' : 'EN';
   const needsChecking = (question) => !SMALL_TALK_BY_LANG[activeLang].test(question.trim());
-
   const pickRandom = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
   const settlesWithin = (promise, ms) => {
@@ -231,10 +242,7 @@ export default function Concierge({ open, onClose, lang, onLang, currency, messa
     return Promise.race([settled, timeout]);
   };
 
-  const getDeepgramKeyForCall = () => {
-    const k = (import.meta.env.API_DIAGRAM_VOICE || '').trim() || getDeepgramKey() || '';
-    return k;
-  };
+  const getDeepgramKeyForCall = () => (import.meta.env.API_DIAGRAM_VOICE || '').trim() || getDeepgramKey() || '';
 
   const requestSpeech = async (apiKey, text) => {
     const response = await fetch(DEEPGRAM_SPEAK_URL, {
@@ -262,8 +270,6 @@ export default function Concierge({ open, onClose, lang, onLang, currency, messa
     return url;
   };
 
-  // Ngomongkan seluruh kalimat dalam satu TTS request (di-cache per teks) supaya
-  // jawaban pelanggan tidak menunggu request suara per kata.
   const speak = async (text, onSubtitle) => {
     const clean = String(text || '').trim();
     if (!clean) return '';
@@ -338,7 +344,6 @@ export default function Concierge({ open, onClose, lang, onLang, currency, messa
     try { reply = await replyPromise; }
     catch (e) {
       console.error('answerCustomer failed:', e?.message || e);
-      // Don't close the call on a failed answer; keep listening so Q&A continues.
       const detail = e?.message ? ` (${e.message})` : '';
       const errMsg = lang === 'ID'
         ? `Maaf Kak, saya belum bisa menjawab sekarang.${detail} Coba tanyakan lagi ya.`
@@ -423,7 +428,6 @@ export default function Concierge({ open, onClose, lang, onLang, currency, messa
     c.durationTimer = setInterval(() => setCallDuration((d) => d + 1), 1000);
     c.timer = setTimeout(() => endCall(), MAX_CALL_SECONDS * 1000);
     setCallState('speaking');
-    // greeting
     const greeting = buildGreeting();
     onAppendMessage?.('assistant', greeting);
     await agentSays(greeting, (content) => { setCallTranscript(content); onUpdateAssistantMessage?.(content); });
@@ -452,7 +456,9 @@ export default function Concierge({ open, onClose, lang, onLang, currency, messa
     <section ref={panelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="ÉTOILE AI Sommelier" className="concierge">
       <header className="concierge-head">
         <div className="concierge-identity">
-          <div className="sommelier-mark" aria-hidden="true"><span>✦</span></div>
+          <div className="sommelier-mark" aria-hidden="true">
+            <Sparkles size={20} strokeWidth={1.6} />
+          </div>
           <div>
             <p className="concierge-kicker">ÉTOILE ROYALE · AI SOMMELIER</p>
             <h2 className="concierge-title">{t('chatTitle')}</h2>
@@ -461,15 +467,22 @@ export default function Concierge({ open, onClose, lang, onLang, currency, messa
         </div>
         <div className="concierge-tools">
           {LANGUAGES.map((l) => (
-            <button key={l.code} type="button" className="btn btn-quiet btn-sm" aria-pressed={lang === l.code} onClick={() => onLang(l.code)}>
+            <button key={l.code} type="button" className={`btn btn-quiet btn-sm ${lang === l.code ? 'is-active' : ''}`} aria-pressed={lang === l.code} onClick={() => onLang(l.code)}>
               {l.short}
             </button>
           ))}
-          <button type="button" className={`btn btn-quiet btn-sm ${callStatus !== 'off' ? 'is-active' : ''}`} onClick={handlePhone} aria-label="Telepon" title="Telepon">
-            {callStatus !== 'off' ? '📞' : '☎'}
+          <button
+            type="button"
+            className={`btn btn-quiet btn-sm ${callStatus !== 'off' ? 'is-active' : ''}`}
+            onClick={handlePhone}
+            aria-label={lang === 'ID' ? 'Telepon' : 'Voice call'}
+            title={lang === 'ID' ? 'Telepon' : 'Voice call'}
+          >
+            {callStatus !== 'off' ? <PhoneOff size={15} aria-hidden="true" /> : <Phone size={15} aria-hidden="true" />}
           </button>
-          <button type="button" className="btn btn-quiet btn-sm" onClick={onClose}>
-            {t('close')}
+          <button type="button" className="btn btn-quiet btn-sm" onClick={onClose} aria-label={t('close')}>
+            <X size={15} aria-hidden="true" />
+            <span>{t('close')}</span>
           </button>
         </div>
       </header>
@@ -477,12 +490,16 @@ export default function Concierge({ open, onClose, lang, onLang, currency, messa
       {callStatus !== 'off' && (
         <div className="call-bar" role="status" aria-live="polite">
           <div className="call-status-text">
-            <strong>{callStatus === 'connecting' ? 'Menghubungkan…' : callStatus === 'listening' ? 'Mendengarkan…' : callStatus === 'thinking' ? 'Berpikir…' : 'Berbicara…'}</strong>
-            <span>{callTranscript || (callStatus === 'listening' ? 'Silakan bicara.' : '')}</span>
+            <strong>
+              {lang === 'ID'
+                ? (callStatus === 'connecting' ? 'Menghubungkan…' : callStatus === 'listening' ? 'Mendengarkan…' : callStatus === 'thinking' ? 'Berpikir…' : 'Berbicara…')
+                : (callStatus === 'connecting' ? 'Connecting…' : callStatus === 'listening' ? 'Listening…' : callStatus === 'thinking' ? 'Thinking…' : 'Speaking…')}
+            </strong>
+            <span>{callTranscript || (callStatus === 'listening' ? (lang === 'ID' ? 'Silakan bicara.' : 'Please speak.') : '')}</span>
           </div>
           <div className="call-meta">
             <span>{Math.floor(callDuration / 60)}:{String(callDuration % 60).padStart(2, '0')}</span>
-            <button type="button" className="btn btn-primary btn-sm" onClick={() => endCall()}>Akhiri panggilan</button>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => endCall()}>{lang === 'ID' ? 'Akhiri panggilan' : 'End call'}</button>
           </div>
           {callError && <p className="chat-error" role="alert">{callError}</p>}
         </div>
@@ -542,41 +559,37 @@ export default function Concierge({ open, onClose, lang, onLang, currency, messa
       )}
 
       {callStatus === 'off' && (
-      <form ref={formRef} className="chat-form" onSubmit={submit}>
-        <label htmlFor="concierge-input" className="sr-only">{t('messageLabel')}</label>
-        <input
-          id="concierge-input"
-          ref={inputRef}
-          type="text"
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          placeholder={t('placeholder')}
-          autoComplete="off"
-          readOnly={voiceStatus === 'recording' || voiceStatus === 'transcribing'}
-        />
-        <button
-          type="button"
-          className="btn btn-quiet btn-sm mic-btn"
-          style={{ padding: '0.45rem', minWidth: 'unset' }}
-          onClick={handleMic}
-          disabled={voiceStatus === 'connecting' || voiceStatus === 'transcribing' || typing}
-          aria-label={voiceStatus === 'recording' ? 'Stop recording' : 'Record voice'}
-          title={voiceStatus === 'recording' ? 'Stop' : 'Mic'}
-        >
-         {voiceStatus === 'recording' ? (
-            <svg aria-hidden="true" viewBox="0 0 24 24" width="26" height="26" style={{ width: 26, height: 26 }} fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2" /></svg>
-          ) : (
-            <svg aria-hidden="true" viewBox="0 0 24 24" width="26" height="26" style={{ width: 26, height: 26 }} fill="none" stroke="currentColor" strokeWidth="2.2"><rect x="9" y="2.5" width="6" height="12" rx="3" /><path d="M5 11.5a7 7 0 0 0 14 0M12 18.5V22M8 22h8" /></svg>
-          )}
-        </button>
-        <button type="submit" className="btn btn-primary" disabled={typing || !draft.trim() || voiceStatus === 'recording'}>
-          {t('send')}
-        </button>
-      </form>
+        <form ref={formRef} className="chat-form" onSubmit={submit}>
+          <label htmlFor="concierge-input" className="sr-only">{t('messageLabel')}</label>
+          <input
+            id="concierge-input"
+            ref={inputRef}
+            type="text"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            placeholder={t('placeholder')}
+            autoComplete="off"
+            readOnly={voiceStatus === 'recording' || voiceStatus === 'transcribing'}
+          />
+          <button
+            type="button"
+            className={`btn btn-quiet btn-sm mic-btn ${voiceStatus === 'recording' ? 'is-recording' : ''}`}
+            onClick={handleMic}
+            disabled={voiceStatus === 'connecting' || voiceStatus === 'transcribing' || typing}
+            aria-label={voiceStatus === 'recording' ? 'Stop recording' : 'Record voice'}
+            title={voiceStatus === 'recording' ? 'Stop' : 'Mic'}
+          >
+            {voiceStatus === 'recording' ? <Square size={16} aria-hidden="true" /> : <Mic size={16} aria-hidden="true" />}
+          </button>
+          <button type="submit" className="btn btn-primary" disabled={typing || !draft.trim() || voiceStatus === 'recording'}>
+            <Send size={14} aria-hidden="true" />
+            <span>{t('send')}</span>
+          </button>
+        </form>
       )}
 
       {(voiceStatus !== 'idle' || voiceError) && (
-        <p className="chat-status" role="status" aria-live="polite">
+        <p className="chat-status concierge-voice-status" role="status" aria-live="polite">
           {voiceError || (voiceStatus === 'connecting' ? (t('voiceConnecting') || 'Menyambungkan ke Deepgram…')
             : voiceStatus === 'recording' ? (t('voiceRecording') || 'Merekam… tekan mic untuk berhenti.')
             : voiceStatus === 'transcribing' ? (t('voiceTranscribing') || 'Menunggu teks terakhir…') : '')}

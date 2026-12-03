@@ -1,4 +1,5 @@
 ﻿import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Moon, Search, ShoppingBag, Sparkles, Sun, X } from 'lucide-react';
 import { localizeFaq, localizeHours } from './data.js';
 import { getServiceStatus } from './hours.js';
 import { askConcierge, groundedReply, isLive } from './concierge.js';
@@ -9,11 +10,12 @@ import { useCart } from './lib/cart.jsx';
 import { useCatalog } from './lib/catalog.jsx';
 import { navigate } from './lib/router.js';
 import { imageFallbackUrl, imageFor } from './foodImages.js';
-import { useTheme } from './hooks.js';
+import { detectWebGL, useReducedMotion, useTheme } from './hooks.js';
 import { CURRENCY_OPTIONS, LANGUAGES, useI18n } from './i18n.jsx';
 import AuthModal from './components/AuthModal.jsx';
 import CartDrawer from './components/CartDrawer.jsx';
 import Checkout from './components/Checkout.jsx';
+import DiningTable3D from './components/DiningTable3D.jsx';
 import Concierge from './Concierge.jsx';
 import DishModal from './DishModal.jsx';
 import MenuFlipbook from './MenuFlipbook.jsx';
@@ -24,16 +26,16 @@ export default function App() {
   const { lang, setLang, currency, setCurrency, t, fmt } = useI18n();
   const { user, isAdmin, ready: authReady, signOut } = useAuth();
   const { count: cartCount, addItem, isOpen: cartOpen, openCart, closeCart } = useCart();
-  const { activeProducts, localizeDish, localizeMenu, localizeRestaurant, categoryOptions: getCategoryOptions } = useCatalog();
-
-  const scrollToApp = () => {
-    document.getElementById('restaurant-app')?.scrollIntoView({ behavior: 'smooth' });
-  };
+  const { activeProducts, localizeMenu, localizeRestaurant, categoryOptions: getCategoryOptions } = useCatalog();
 
   const [theme, toggleTheme] = useTheme();
+  const reducedMotion = useReducedMotion();
+  const [webglOk] = useState(() => detectWebGL());
+  const [tableViewMode, setTableViewMode] = useState('3d');
+
   const [navOpen, setNavOpen] = useState(false);
   const [activeSection, setActiveSection] = useState('table');
-  const [status, setStatus] = useState(() => getServiceStatus());
+  const [status, setStatus] = useState(() => getServiceStatus(new Date(), lang));
 
   const [spotlightIdx, setSpotlightIdx] = useState(0);
   const [menuPage, setMenuPage] = useState(0);
@@ -77,15 +79,22 @@ export default function App() {
     ...categories
   ], [categories, t]);
   const menu = useMemo(() => localizeMenu(lang, currency), [lang, currency, localizeMenu]);
-  const spotlightDishes = useMemo(() => menu.filter((d) => d.chefRecommended), [menu]);
+  const spotlightDishes = useMemo(() => {
+    const recommended = menu.filter((d) => d.chefRecommended);
+    return recommended.length >= 2 ? recommended : menu.slice(0, 5);
+  }, [menu]);
 
   const NAV = useMemo(() => [
-    { id: 'restaurant-app', label: t('navRestaurant') },
+    { id: 'lp-story', label: t('lpNavStory') },
     { id: 'table', label: t('navTable') },
     { id: 'menu', label: t('navMenu') },
     { id: 'visit', label: t('navVisit') },
     { id: 'reservations', label: t('navReservations') }
   ], [t]);
+
+  const scrollToApp = () => {
+    document.getElementById('table')?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' });
+  };
 
   useEffect(() => {
     if (!form.dishId && activeProducts.length) {
@@ -107,7 +116,7 @@ export default function App() {
     const els = NAV.map((n) => document.getElementById(n.id)).filter(Boolean);
     const io = new IntersectionObserver(
       (entries) => entries.forEach((e) => e.isIntersecting && setActiveSection(e.target.id)),
-      { rootMargin: '-40% 0px -55% 0px' }
+      { rootMargin: '-38% 0px -55% 0px' }
     );
     els.forEach((el) => io.observe(el));
     return () => io.disconnect();
@@ -119,7 +128,6 @@ export default function App() {
     )));
   }, [t]);
 
-  // Restore chat session from Supabase, re-scoping it when the account changes.
   useEffect(() => {
     if (!isSupabaseConfigured || !authReady || !user || user.isDemo) return;
     let cancelled = false;
@@ -176,7 +184,7 @@ export default function App() {
 
   const goTo = (id) => {
     setNavOpen(false);
-    document.getElementById(id)?.scrollIntoView();
+    document.getElementById(id)?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' });
   };
 
   const reserveWith = (dish) => {
@@ -214,26 +222,24 @@ export default function App() {
       const push = (r) => {
         setProvider(r.provider);
         setMessages((prev) => {
-          const next = [...prev];
-          const last = next[next.length - 1];
+          const updated = [...prev];
+          const last = updated[updated.length - 1];
           if (last?.role === 'assistant') {
-            next[next.length - 1] = { ...last, content: r.text, recommendedIds: r.recommendedIds };
+            updated[updated.length - 1] = { ...last, content: r.text, recommendedIds: r.recommendedIds };
           } else {
-            next.push({ role: 'assistant', content: r.text, recommendedIds: r.recommendedIds });
+            updated.push({ role: 'assistant', content: r.text, recommendedIds: r.recommendedIds });
           }
-          return next;
+          return updated;
         });
         if (sid) saveChatMessage(sid, { role: 'assistant', content: r.text, recommendedIds: r.recommendedIds, provider: r.provider, lang, currency });
       };
-      // While the answer streams in, keep it on the last assistant slot so the
-      // customer sees the reply composing live instead of a stale "typing" state.
       const applyToken = (content) => setMessages((prev) => {
-        const next = [...prev];
-        const last = next[next.length - 1];
+        const updated = [...prev];
+        const last = updated[updated.length - 1];
         if (!last) return prev;
-        if (last.role === 'user') next.push({ role: 'assistant', content });
-        else if (last.role === 'assistant') next[next.length - 1] = { ...last, content };
-        return next;
+        if (last.role === 'user') updated.push({ role: 'assistant', content });
+        else if (last.role === 'assistant') updated[updated.length - 1] = { ...last, content };
+        return updated;
       });
       try {
         push(await askConcierge({ messages: next, lang, currency, signal: controller.signal, onToken: applyToken }));
@@ -315,170 +321,233 @@ export default function App() {
     </div>
   );
 
+  const show3DTable = webglOk && !reducedMotion && tableViewMode === '3d';
+
   return (
     <>
-      <LandingPage onEnter={scrollToApp} restaurant={restaurant} menu={menu} />
+      <a href="#table" className="skip-link">{t('skipToContent')}</a>
 
-      <div id="restaurant-app">
-        <a href="#table" className="skip-link">{t('skipToContent')}</a>
-
-        <header className="site-header">
-          <div className="container header-inner">
-            <a href="#table" className="brand" aria-label={`${restaurant.name}, Luxembourg City`}>
+      <header className="site-header">
+        <div className="container header-inner">
+          <a href="#table" className="brand" aria-label={`${restaurant.name}, Luxembourg City`}>
+            <span className="brand-crest" aria-hidden="true">✦</span>
+            <span>
               <span className="brand-name">{restaurant.name}</span>
               <span className="brand-place">Luxembourg City</span>
-            </a>
+            </span>
+          </a>
 
-            <nav aria-label="Primary" className="nav-desktop">
-              {NAV.slice(1).map((n) => (
-                <a key={n.id} href={`#${n.id}`} aria-current={activeSection === n.id ? 'location' : undefined}>
-                  {n.label}
-                </a>
-              ))}
-            </nav>
+          <nav aria-label="Primary" className="nav-desktop">
+            {NAV.map((n) => (
+              <a key={n.id} href={`#${n.id}`} aria-current={activeSection === n.id ? 'location' : undefined}>
+                {n.label}
+              </a>
+            ))}
+          </nav>
 
-            <div className="header-actions">
-              {languageControls('hide-sm')}
-              <button type="button" className="btn btn-quiet btn-sm hide-sm" onClick={toggleTheme} aria-pressed={theme === 'dark'}>
-                {theme === 'dark' ? t('light') : t('dark')}
-              </button>
-              <button type="button" className="btn btn-quiet btn-sm hide-sm" onClick={() => setChatOpen(true)}>
-                {t('concierge')}
-              </button>
-              <button type="button" className="cart-button" onClick={openCart} aria-label={`${t('cartTitle')} (${cartCount})`}>
-                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M3 4h2l2.2 11a2 2 0 0 0 2 1.6h8.1a2 2 0 0 0 2-1.6L20.5 8H6.2" />
-                  <circle cx="9" cy="20" r="1.2" /><circle cx="17" cy="20" r="1.2" />
-                </svg>
-                <span>{t('cartTitle')}</span>
-                {cartCount > 0 && <span className="cart-badge">{cartCount}</span>}
-              </button>
-              {user ? (
-                <>
-                  <span className="account-chip hide-sm" title={`${t('signedInAs')} ${user.email}`}>
-                    <span className="account-avatar" aria-hidden="true">{(user.full_name || user.email || 'E').charAt(0).toUpperCase()}</span>
-                    <span>{isAdmin ? t('roleAdmin') : t('roleMember')}</span>
-                  </span>
-                  {isAdmin && (
-                    <button type="button" className="btn btn-quiet btn-sm hide-sm admin-link" onClick={() => navigate('admin')}>{t('adminBadge')}</button>
-                  )}
-                  <button type="button" className="btn btn-quiet btn-sm hide-sm" onClick={doSignOut}>{t('signOut')}</button>
-                </>
-              ) : (
-                <button type="button" className="btn btn-quiet btn-sm hide-sm" onClick={() => openAuth()}>{t('signIn')}</button>
-              )}
-              <a href="#reservations" className="btn btn-primary btn-sm hide-sm">{t('reserve')}</a>
-              <button type="button" className="btn btn-quiet btn-sm show-sm" aria-expanded={navOpen} aria-controls="mobile-nav" onClick={() => setNavOpen(!navOpen)}>
-                {navOpen ? t('close') : t('menuButton')}
-              </button>
-            </div>
+          <div className="header-actions">
+            {languageControls('hide-sm')}
+            <button
+              type="button"
+              className="btn btn-quiet btn-sm btn-icon-label hide-sm"
+              onClick={toggleTheme}
+              aria-pressed={theme === 'dark'}
+              aria-label={theme === 'dark' ? t('lightTheme') : t('darkTheme')}
+            >
+              {theme === 'dark' ? <Sun size={14} aria-hidden="true" /> : <Moon size={14} aria-hidden="true" />}
+              <span>{theme === 'dark' ? t('light') : t('dark')}</span>
+            </button>
+            <button type="button" className="btn btn-quiet btn-sm hide-sm" onClick={() => setChatOpen(true)}>
+              {t('concierge')}
+            </button>
+            <button type="button" className="cart-button" onClick={openCart} aria-label={`${t('cartTitle')} (${cartCount})`}>
+              <ShoppingBag size={16} aria-hidden="true" />
+              <span>{t('cartTitle')}</span>
+              {cartCount > 0 && <span className="cart-badge">{cartCount}</span>}
+            </button>
+            {user ? (
+              <>
+                <span className="account-chip hide-sm" title={`${t('signedInAs')} ${user.email}`}>
+                  <span className="account-avatar" aria-hidden="true">{(user.full_name || user.email || 'E').charAt(0).toUpperCase()}</span>
+                  <span>{isAdmin ? t('roleAdmin') : t('roleMember')}</span>
+                </span>
+                {isAdmin && (
+                  <button type="button" className="btn btn-quiet btn-sm hide-sm admin-link" onClick={() => navigate('admin')}>{t('adminBadge')}</button>
+                )}
+                <button type="button" className="btn btn-quiet btn-sm hide-sm" onClick={doSignOut}>{t('signOut')}</button>
+              </>
+            ) : (
+              <button type="button" className="btn btn-quiet btn-sm hide-sm" onClick={() => openAuth()}>{t('signIn')}</button>
+            )}
+            <a href="#reservations" className="btn btn-primary btn-sm hide-sm">{t('reserve')}</a>
+            <button
+              type="button"
+              className="btn btn-quiet btn-sm show-sm"
+              aria-expanded={navOpen}
+              aria-controls="mobile-nav"
+              onClick={() => setNavOpen(!navOpen)}
+            >
+              {navOpen ? t('close') : t('menuButton')}
+            </button>
           </div>
+        </div>
 
-          {navOpen && (
-            <nav id="mobile-nav" aria-label="Mobile" className="nav-mobile">
-              {NAV.slice(1).map((n) => (
-                <a key={n.id} href={`#${n.id}`} onClick={() => setNavOpen(false)} aria-current={activeSection === n.id ? 'location' : undefined}>
-                  {n.label}
-                </a>
-              ))}
-              <div className="nav-mobile-controls">
-                {languageControls('')}
-              </div>
-              <button type="button" className="btn" onClick={() => { setNavOpen(false); openCart(); }}>
+        {navOpen && (
+          <nav id="mobile-nav" aria-label="Mobile" className="nav-mobile">
+            {NAV.map((n) => (
+              <a key={n.id} href={`#${n.id}`} onClick={() => setNavOpen(false)} aria-current={activeSection === n.id ? 'location' : undefined}>
+                {n.label}
+              </a>
+            ))}
+            <div className="nav-mobile-controls">
+              {languageControls('')}
+            </div>
+            <div className="nav-mobile-actions">
+              <button type="button" className="btn btn-quiet" onClick={() => { setNavOpen(false); openCart(); }}>
                 {t('cartTitle')} {cartCount > 0 ? `(${cartCount})` : ''}
               </button>
               {user ? (
                 <>
                   <p className="nav-mobile-user">{t('signedInAs')} {user.email}</p>
-                  {isAdmin && <button type="button" className="btn" onClick={() => { setNavOpen(false); navigate('admin'); }}>{t('adminBadge')} · {t('dashboard')}</button>}
-                  <button type="button" className="btn" onClick={() => { setNavOpen(false); doSignOut(); }}>{t('signOut')}</button>
+                  {isAdmin && <button type="button" className="btn btn-quiet" onClick={() => { setNavOpen(false); navigate('admin'); }}>{t('adminBadge')} · {t('dashboard')}</button>}
+                  <button type="button" className="btn btn-quiet" onClick={() => { setNavOpen(false); doSignOut(); }}>{t('signOut')}</button>
                 </>
               ) : (
-                <button type="button" className="btn" onClick={() => { setNavOpen(false); openAuth(); }}>{t('signIn')}</button>
+                <button type="button" className="btn btn-quiet" onClick={() => { setNavOpen(false); openAuth(); }}>{t('signIn')}</button>
               )}
-              <button type="button" className="btn" onClick={() => { setNavOpen(false); setChatOpen(true); }}>{t('concierge')}</button>
-              <button type="button" className="btn" onClick={toggleTheme} aria-pressed={theme === 'dark'}>
+              <button type="button" className="btn btn-quiet" onClick={() => { setNavOpen(false); setChatOpen(true); }}>{t('concierge')}</button>
+              <button type="button" className="btn btn-quiet" onClick={toggleTheme} aria-pressed={theme === 'dark'}>
                 {theme === 'dark' ? t('lightTheme') : t('darkTheme')}
               </button>
-            </nav>
-          )}
-        </header>
+              <a href="#reservations" className="btn btn-primary" onClick={() => setNavOpen(false)}>{t('reserveTable')}</a>
+            </div>
+          </nav>
+        )}
+      </header>
 
+      <LandingPage
+        onEnter={scrollToApp}
+        onInspectDish={(dish) => setModalDish(dish)}
+        restaurant={restaurant}
+        menu={menu}
+        status={status}
+      />
+
+      <div id="restaurant-app">
         <main id="main">
-          <section id="table" className="section hero">
+          {/* ── INTERACTIVE DINING TABLE & SPOTLIGHT ──────────────── */}
+          <section id="table" className="section table-section">
             <div className="container">
-              <div className="hero-top">
+              <div className="table-header-row">
                 <div>
                   <p className="hero-eyebrow">{t('heroEyebrow')}</p>
-                  <h1 className="display">{t('heroTitleA')}<br />{t('heroTitleB')} <em>{t('heroTitleEm')}</em></h1>
+                  <h2 className="display-md">{t('heroTitleA')} <em>{t('heroTitleB')} {t('heroTitleEm')}</em></h2>
                 </div>
-                <div className="hero-side">
-                  <p className="lede">
-                    {restaurant.tagline} {t('heroLede')}
-                  </p>
-                  <p className="status">
-                    <span className={`status-dot ${status.open ? 'is-open' : ''}`} aria-hidden="true" />
-                    <span>{status.label}</span>
-                    <span className="status-sep">·</span>
-                    <span>{restaurant.address}</span>
-                  </p>
-                  <div className="actions">
-                    <a href="#reservations" className="btn btn-primary btn-pill">{t('reserveTable')}</a>
-                    <a href="#menu" className="btn">{t('viewMenu')}</a>
+                <div className="table-header-side">
+                  <p className="lede">{restaurant.tagline} {t('heroLede')}</p>
+                  <div className="table-header-actions">
+                    {webglOk && !reducedMotion && (
+                      <div className="view-switch" role="group" aria-label="View mode">
+                        <button
+                          type="button"
+                          className={`view-switch-btn ${tableViewMode === '3d' ? 'is-active' : ''}`}
+                          onClick={() => setTableViewMode('3d')}
+                        >
+                          {t('view3d')}
+                        </button>
+                        <button
+                          type="button"
+                          className={`view-switch-btn ${tableViewMode === 'gallery' ? 'is-active' : ''}`}
+                          onClick={() => setTableViewMode('gallery')}
+                        >
+                          {t('viewGallery')}
+                        </button>
+                      </div>
+                    )}
+                    <button type="button" className="sommelier-teaser" onClick={() => setChatOpen(true)}>
+                      <span className="sommelier-teaser-mark" aria-hidden="true"><Sparkles size={16} /></span>
+                      <span><b>{t('teaserTitle')}</b><small>{t('teaserSub')}</small></span>
+                      <span className="sommelier-teaser-arrow" aria-hidden="true">↗</span>
+                    </button>
                   </div>
-                  <button type="button" className="sommelier-teaser" onClick={() => setChatOpen(true)}>
-                    <span className="sommelier-teaser-mark" aria-hidden="true">✦</span>
-                    <span><b>{t('teaserTitle')}</b><small>{t('teaserSub')}</small></span>
-                    <span className="sommelier-teaser-arrow" aria-hidden="true">↗</span>
-                  </button>
                 </div>
               </div>
 
               <div className="hero-main">
-                <div className="dish-showcase" role="group" aria-label={t('showcaseAria')}>
-                  {spotlightDishes.map((dish, i) => (
-                    <button
-                      key={dish.id}
-                      type="button"
-                      className={`showcase-card ${i === spotlightIdx ? 'is-active' : ''}`}
-                      aria-pressed={i === spotlightIdx}
-                      onClick={() => setSpotlightIdx(i)}
-                    >
-                      <img
-                        src={imageFor(dish, i)}
-                        alt="" width="700" height="470" loading="lazy"
-                        onError={(event) => { event.currentTarget.src = imageFallbackUrl(); }}
-                      />
-                      <span className="showcase-card-copy">
-                        <b>{dish.name}</b>
-                        <span>{fmt(dish.price)}</span>
-                      </span>
-                    </button>
-                  ))}
+                <div className="table-visual-col">
+                  {show3DTable && (
+                    <DiningTable3D
+                      dishes={spotlightDishes}
+                      activeIndex={spotlightIdx}
+                      onSelectDish={setSpotlightIdx}
+                    />
+                  )}
+
+                  <div className="dish-showcase" role="group" aria-label={t('showcaseAria')}>
+                    {spotlightDishes.map((dish, i) => (
+                      <button
+                        key={dish.id}
+                        type="button"
+                        className={`showcase-card ${i === spotlightIdx ? 'is-active' : ''}`}
+                        aria-pressed={i === spotlightIdx}
+                        onClick={() => setSpotlightIdx(i)}
+                      >
+                        <img
+                          src={imageFor(dish, i)}
+                          alt=""
+                          width="700"
+                          height="470"
+                          loading="lazy"
+                          onError={(event) => { event.currentTarget.src = imageFallbackUrl(); }}
+                        />
+                        <span className="showcase-card-copy">
+                          <small>{String(i + 1).padStart(2, '0')}</small>
+                          <b>{dish.name}</b>
+                          <span>{fmt(dish.price)}</span>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
-                <article className="spotlight" aria-label={t('showcaseAria')}>
-                  <p className="meta">{spotlight.category}</p>
-                  <div className="row-head">
-                    <h2 className="spot-title">{spotlight.name}</h2>
-                    <span className="price">{fmt(spotlight.price)}</span>
-                  </div>
-                  <p className="spot-copy">{spotlight.description}</p>
-                  <dl className="facts">
-                    <div><dt>{t('portion')}</dt><dd>{spotlight.weight}</dd></div>
-                    <div><dt>{t('preparation')}</dt><dd>{spotlight.recommendedTemp}</dd></div>
-                    <div><dt>{t('pairing')}</dt><dd>{spotlight.pairing}</dd></div>
-                  </dl>
-                  <div className="actions">
-                    <button type="button" className="btn btn-primary" onClick={() => addToCart(spotlight)}>+ {t('addToCart')}</button>
-                    <button type="button" className="btn" onClick={() => reserveWith(spotlight)}>{t('bookWithDish')}</button>
-                    <button type="button" className="btn" onClick={() => askAbout(spotlight)}>{t('askConcierge')}</button>
-                  </div>
-                </article>
+                {spotlight && (
+                  <article className="spotlight" aria-label={t('showcaseAria')}>
+                    <div className="spotlight-image-wrap">
+                      <img
+                        src={imageFor(spotlight, spotlightIdx, 1000)}
+                        alt={spotlight.name}
+                        width="800"
+                        height="520"
+                        loading="lazy"
+                        onError={(event) => { event.currentTarget.src = imageFallbackUrl(); }}
+                      />
+                      <span className="spotlight-badge">{spotlight.category}</span>
+                    </div>
+                    <div className="spotlight-body">
+                      <p className="meta">{spotlight.provenance}</p>
+                      <div className="row-head">
+                        <h3 className="spot-title">{spotlight.name}</h3>
+                        <span className="price">{fmt(spotlight.price)}</span>
+                      </div>
+                      <p className="spot-copy">{spotlight.description}</p>
+                      <dl className="facts">
+                        <div><dt>{t('portion')}</dt><dd>{spotlight.weight}</dd></div>
+                        <div><dt>{t('preparation')}</dt><dd>{spotlight.recommendedTemp}</dd></div>
+                        <div><dt>{t('pairing')}</dt><dd>{spotlight.pairing}</dd></div>
+                      </dl>
+                      <div className="actions">
+                        <button type="button" className="btn btn-primary" onClick={() => addToCart(spotlight)}>+ {t('addToCart')}</button>
+                        <button type="button" className="btn" onClick={() => reserveWith(spotlight)}>{t('bookWithDish')}</button>
+                        <button type="button" className="btn btn-quiet" onClick={() => askAbout(spotlight)}>{t('askConcierge')}</button>
+                      </div>
+                    </div>
+                  </article>
+                )}
               </div>
             </div>
           </section>
 
+          {/* ── THE ÉTOILE CUT BOOK MENU ──────────────────────────── */}
           <section id="menu" className="section section-alt">
             <div className="container">
               <header className="section-head">
@@ -492,20 +561,51 @@ export default function App() {
               <div className="filters">
                 <div className="filter-group" role="group" aria-label="Category">
                   {categoryOptions.map((c) => (
-                    <button key={c.value} type="button" className="btn btn-quiet btn-sm" aria-pressed={category === c.value} onClick={() => setCategory(c.value)}>
+                    <button
+                      key={c.value}
+                      type="button"
+                      className="btn btn-quiet btn-sm"
+                      aria-pressed={category === c.value}
+                      onClick={() => { setCategory(c.value); setMenuPage(0); }}
+                    >
                       {c.value === 'All' ? `${t('all')} ${activeProducts.length}` : c.label}
                     </button>
                   ))}
                 </div>
                 <div className="filter-group">
-                  <button type="button" className="btn btn-quiet btn-sm" aria-pressed={chefOnly} onClick={() => setChefOnly(!chefOnly)}>
+                  <button
+                    type="button"
+                    className="btn btn-quiet btn-sm"
+                    aria-pressed={chefOnly}
+                    onClick={() => { setChefOnly(!chefOnly); setMenuPage(0); }}
+                  >
                     {t('chefsChoice')}
                   </button>
-                  <button type="button" className="btn btn-quiet btn-sm" aria-pressed={glutenFreeOnly} onClick={() => setGlutenFreeOnly(!glutenFreeOnly)}>
+                  <button
+                    type="button"
+                    className="btn btn-quiet btn-sm"
+                    aria-pressed={glutenFreeOnly}
+                    onClick={() => { setGlutenFreeOnly(!glutenFreeOnly); setMenuPage(0); }}
+                  >
                     {t('glutenFree')}
                   </button>
-                  <label htmlFor="menu-search" className="sr-only">{t('searchMenu')}</label>
-                  <input id="menu-search" type="search" className="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('searchPlaceholder')} />
+                  <div className="search-wrap">
+                    <Search size={15} className="search-icon" aria-hidden="true" />
+                    <label htmlFor="menu-search" className="sr-only">{t('searchMenu')}</label>
+                    <input
+                      id="menu-search"
+                      type="search"
+                      className="search"
+                      value={query}
+                      onChange={(e) => { setQuery(e.target.value); setMenuPage(0); }}
+                      placeholder={t('searchPlaceholder')}
+                    />
+                    {query && (
+                      <button type="button" className="search-clear" onClick={() => setQuery('')} aria-label={t('clearFilters')}>
+                        <X size={13} aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -522,35 +622,52 @@ export default function App() {
             </div>
           </section>
 
-          <section id="visit" className="section">
+          {/* ── VISIT & SALON PRIVÉ (WARM IVORY CONTRAST) ─────────── */}
+          <section id="visit" className="section visit-ivory-band">
             <div className="container visit-grid">
               <div className="visit-text">
-                <h2 className="h2">{t('salonTitle')}</h2>
-                <p className="lede-dark">
+                <p className="eyebrow-dark">{t('findUs')}</p>
+                <h2 className="editorial-h2">{t('salonTitle')}</h2>
+                <p className="editorial-body">
                   {t('salonLedePrefix')} {restaurant.address.split(',')[0]}. {t('salonLedeSuffix')}
                 </p>
-                <button type="button" className="btn btn-primary" onClick={() => { setForm((f) => ({ ...f, guests: '8–16 Guests (Salon Privé Royal)', seating: 'Salon Privé Royal' })); goTo('reservations'); }}>
+                <button
+                  type="button"
+                  className="btn btn-burgundy"
+                  onClick={() => {
+                    setForm((f) => ({ ...f, guests: '8–16 Guests (Salon Privé Royal)', seating: 'Salon Privé Royal' }));
+                    goTo('reservations');
+                  }}
+                >
                   {t('requestSalon')}
                 </button>
 
-                <h3 className="label mt">{t('openingHours')}</h3>
-                <dl className="hours">
-                  {hours.map(([day, time]) => (
-                    <div key={day}><dt>{day}</dt><dd>{time}</dd></div>
-                  ))}
-                </dl>
-                <h3 className="label mt">{t('dressCode')}</h3>
-                <p className="dish-copy">{restaurant.dressCode}</p>
+                <div className="visit-meta-block">
+                  <h3 className="label-dark">{t('openingHours')}</h3>
+                  <dl className="hours-dark">
+                    {hours.map(([day, time]) => (
+                      <div key={day}><dt>{day}</dt><dd>{time}</dd></div>
+                    ))}
+                  </dl>
+                  <h3 className="label-dark mt-sm">{t('dressCode')}</h3>
+                  <p className="editorial-body-sm">{restaurant.dressCode}</p>
+                </div>
               </div>
 
               <div className="faq">
-                <h3 className="label">{t('questions')}</h3>
+                <h3 className="label-dark">{t('questions')}</h3>
                 {faq.map((f, i) => (
                   <div key={f.q} className="faq-item">
                     <h4>
-                      <button type="button" className="faq-q" aria-expanded={openFaq === i} aria-controls={`faq-${i}`} onClick={() => setOpenFaq(openFaq === i ? -1 : i)}>
+                      <button
+                        type="button"
+                        className="faq-q"
+                        aria-expanded={openFaq === i}
+                        aria-controls={`faq-${i}`}
+                        onClick={() => setOpenFaq(openFaq === i ? -1 : i)}
+                      >
                         <span>{f.q}</span>
-                        <span aria-hidden="true">{openFaq === i ? '–' : '+'}</span>
+                        <span className="faq-toggle" aria-hidden="true">{openFaq === i ? '–' : '+'}</span>
                       </button>
                     </h4>
                     {openFaq === i && <p id={`faq-${i}`} className="faq-a">{f.a}</p>}
@@ -560,11 +677,13 @@ export default function App() {
             </div>
           </section>
 
+          {/* ── RESERVATION ATELIER ───────────────────────────────── */}
           <section id="reservations" className="section section-alt">
             <div className="container">
               <header className="section-head stack">
+                <p className="hero-eyebrow">{t('navReservations')}</p>
                 <h2 className="h2">{t('reserveYourTable')}</h2>
-                <p className="lede-dark">{t('reserveLede')}</p>
+                <p className="lede">{t('reserveLede')}</p>
               </header>
               <Reservation form={form} setForm={setForm} lang={lang} currency={currency} user={user} onRequireLogin={openAuth} />
             </div>
@@ -572,20 +691,41 @@ export default function App() {
         </main>
 
         <footer className="site-footer">
-          <div className="container footer-inner">
-            <div>
+          <div className="container footer-grid">
+            <div className="footer-brand-col">
               <p className="brand-name">{restaurant.name}</p>
-              <p>{restaurant.address}</p>
-              <p>
-                <a href={`tel:${restaurant.phone.replace(/\s/g, '')}`}>{restaurant.phone}</a> · <a href={`mailto:${restaurant.email}`}>{restaurant.email}</a>
-              </p>
+              <p className="footer-tagline">{restaurant.tagline}</p>
+              <address className="footer-address">
+                <span>{restaurant.address}</span>
+                <span>
+                  <a href={`tel:${restaurant.phone.replace(/\s/g, '')}`}>{restaurant.phone}</a> · <a href={`mailto:${restaurant.email}`}>{restaurant.email}</a>
+                </span>
+              </address>
             </div>
-            <p className="meta">{t('footerHours')}</p>
+            <div className="footer-links-col">
+              <p className="footer-col-title">{t('navMenu')}</p>
+              <nav aria-label="Footer navigation" className="footer-nav">
+                {NAV.map((n) => (
+                  <a key={n.id} href={`#${n.id}`}>{n.label}</a>
+                ))}
+              </nav>
+            </div>
+            <div className="footer-hours-col">
+              <p className="footer-col-title">{t('openingHours')}</p>
+              <p className="meta">{t('footerHours')}</p>
+              <div className="footer-cta">
+                <a href="#reservations" className="btn btn-primary btn-sm">{t('reserveNow')}</a>
+              </div>
+            </div>
+          </div>
+          <div className="container footer-bottom">
+            <p className="meta">{t('footerRights')}</p>
+            <p className="meta">PT ARUNICA · Ville Haute, Luxembourg</p>
           </div>
         </footer>
       </div>
 
-      <DishModal dish={modalDish} onClose={() => setModalDish(null)} onReserve={reserveWith} onAdd={addToCart} />
+      <DishModal dish={modalDish} onClose={() => setModalDish(null)} onReserve={reserveWith} onAdd={addToCart} onAsk={askAbout} />
 
       <CartDrawer open={cartOpen} onClose={closeCart} onCheckout={() => setCheckoutOpen(true)} />
       <Checkout open={checkoutOpen} onClose={() => setCheckoutOpen(false)} />

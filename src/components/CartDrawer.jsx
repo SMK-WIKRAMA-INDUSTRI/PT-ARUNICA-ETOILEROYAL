@@ -1,4 +1,5 @@
 import { useRef } from 'react';
+import { Minus, Plus, ShoppingBag, Trash2, X } from 'lucide-react';
 import { imageFallbackUrl, imageFor } from '../foodImages.js';
 import { useI18n } from '../i18n.jsx';
 import { useCart } from '../lib/cart.jsx';
@@ -22,15 +23,20 @@ export default function CartDrawer({ open, onClose, onCheckout }) {
             <p className="hero-eyebrow">{t('yourOrder')}</p>
             <h2 id="cart-title" className="dialog-title">{t('cartTitle')} <span className="count-pill">{count}</span></h2>
           </div>
-          <button type="button" className="btn btn-quiet btn-sm" onClick={onClose}>{t('close')}</button>
+          <button type="button" className="btn btn-quiet btn-sm" onClick={onClose}>
+            <X size={14} aria-hidden="true" />
+            <span>{t('close')}</span>
+          </button>
         </header>
 
         {lines.length === 0 ? (
           <div className="cart-empty">
-            <span className="cart-empty-mark" aria-hidden="true">✦</span>
+            <span className="cart-empty-mark" aria-hidden="true">
+              <ShoppingBag size={24} strokeWidth={1.5} />
+            </span>
             <h3>{t('cartEmpty')}</h3>
             <p className="modal-copy">{t('cartEmptyBody')}</p>
-            <button type="button" className="btn btn-primary" onClick={() => { onClose(); document.getElementById('menu')?.scrollIntoView({ behavior: 'smooth' }); }}>
+            <button type="button" className="btn btn-primary btn-pill" onClick={() => { onClose(); document.getElementById('menu')?.scrollIntoView({ behavior: 'smooth' }); }}>
               {t('browseMenu')}
             </button>
           </div>
@@ -43,7 +49,7 @@ export default function CartDrawer({ open, onClose, onCheckout }) {
                   <article className="cart-line" key={line.id}>
                     <img
                       src={imageFor(line.dish, index)}
-                      alt="" width="72" height="72" loading="lazy"
+                      alt="" width="76" height="76" loading="lazy"
                       onError={(event) => { event.currentTarget.src = imageFallbackUrl(); }}
                     />
                     <div className="cart-line-body">
@@ -54,11 +60,18 @@ export default function CartDrawer({ open, onClose, onCheckout }) {
                       <p className="meta">{dish.category} · {fmt(line.unitPriceEur)}</p>
                       <div className="cart-line-actions">
                         <div className="qty-control" role="group" aria-label={`${t('quantity')} ${dish.name}`}>
-                          <button type="button" onClick={() => setQuantity(line.id, line.qty - 1)} disabled={line.qty <= 1} aria-label={t('decrease')}>−</button>
+                          <button type="button" onClick={() => setQuantity(line.id, line.qty - 1)} disabled={line.qty <= 1} aria-label={t('decrease')}>
+                            <Minus size={12} aria-hidden="true" />
+                          </button>
                           <span aria-live="polite">{line.qty}</span>
-                          <button type="button" onClick={() => setQuantity(line.id, line.qty + 1)} disabled={line.qty >= 20} aria-label={t('increase')}>+</button>
+                          <button type="button" onClick={() => setQuantity(line.id, line.qty + 1)} disabled={line.qty >= 20} aria-label={t('increase')}>
+                            <Plus size={12} aria-hidden="true" />
+                          </button>
                         </div>
-                        <button type="button" className="link-button" onClick={() => removeItem(line.id)}>{t('remove')}</button>
+                        <button type="button" className="link-button link-muted" onClick={() => removeItem(line.id)}>
+                          <Trash2 size={12} aria-hidden="true" />
+                          <span>{t('remove')}</span>
+                        </button>
                       </div>
                     </div>
                   </article>
@@ -77,7 +90,7 @@ export default function CartDrawer({ open, onClose, onCheckout }) {
               </button>
               <div className="cart-footer-links">
                 <button type="button" className="link-button" onClick={() => { onClose(); document.getElementById('menu')?.scrollIntoView({ behavior: 'smooth' }); }}>{t('continueShopping')}</button>
-                <button type="button" className="link-button" onClick={clear}>{t('clearCart')}</button>
+                <button type="button" className="link-button link-muted" onClick={clear}>{t('clearCart')}</button>
               </div>
             </footer>
           </>

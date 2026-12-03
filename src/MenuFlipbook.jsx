@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
 import { useI18n } from './i18n.jsx';
 import { imageFallbackUrl, imageFor } from './foodImages.js';
 
@@ -15,16 +16,27 @@ export default function MenuFlipbook({ items, page, onPage, onDetails, onReserve
     if (target === currentPage) return;
     setDirection(target > currentPage ? 'flip-forward' : 'flip-back');
     onPage(target);
-    window.setTimeout(() => setDirection(''), 420);
+    window.setTimeout(() => setDirection(''), 480);
+  };
+
+  const onKeyDown = (event) => {
+    if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      flip(currentPage + 1);
+    } else if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      flip(currentPage - 1);
+    }
   };
 
   return (
-    <div className="flipbook-shell" aria-label="Interactive steakhouse menu">
+    <div className="flipbook-shell" aria-label="Interactive steakhouse menu" onKeyDown={onKeyDown}>
       <div
         className={`flipbook-spread ${direction}`}
         onPointerDown={(event) => {
+          if (event.target instanceof Element && event.target.closest('button, a, input')) return;
           touchStart.current = event.clientX;
-          event.currentTarget.setPointerCapture(event.pointerId);
+          try { event.currentTarget.setPointerCapture?.(event.pointerId); } catch { /* synthetic events */ }
         }}
         onPointerUp={(event) => {
           if (touchStart.current === null) return;
@@ -37,16 +49,21 @@ export default function MenuFlipbook({ items, page, onPage, onDetails, onReserve
           const absoluteIndex = currentPage * 2 + index;
           return (
             <article className="book-page" key={dish.id}>
-              <div className="book-image">
+              <div className="book-image" onClick={() => onDetails(dish)}>
                 <img
                   src={imageFor(dish, absoluteIndex, 1100)}
                   alt={`${dish.name}, Étoile Royale`}
-                  width="1100" height="730"
+                  width="1100"
+                  height="730"
                   loading="lazy"
                   onError={(event) => { event.currentTarget.src = imageFallbackUrl(); }}
                 />
-                <span className="receipt-stamp">{dish.chefRecommended ? 'CHEF PICK' : dish.category}</span>
-                <span className="image-index">0{absoluteIndex + 1} / {String(items.length).padStart(2, '0')}</span>
+                <span className="receipt-stamp">
+                  {dish.chefRecommended ? (
+                    <><Sparkles size={10} aria-hidden="true" /> CHEF PICK</>
+                  ) : dish.category}
+                </span>
+                <span className="image-index">{String(absoluteIndex + 1).padStart(2, '0')} / {String(items.length).padStart(2, '0')}</span>
               </div>
               <div className="book-copy">
                 <p className="book-kicker">{dish.provenance}</p>
@@ -74,8 +91,12 @@ export default function MenuFlipbook({ items, page, onPage, onDetails, onReserve
             <button type="button" className="btn btn-primary" onClick={onClearFilters}>{t('clearFilters')}</button>
           </div>
         )}
-        <button type="button" className="page-corner page-corner-left" aria-label={t('previous')} onClick={() => flip(currentPage - 1)} disabled={currentPage === 0} />
-        <button type="button" className="page-corner page-corner-right" aria-label={t('next')} onClick={() => flip(currentPage + 1)} disabled={currentPage >= pageCount - 1} />
+        <button type="button" className="page-corner page-corner-left" aria-label={t('previous')} onClick={() => flip(currentPage - 1)} disabled={currentPage === 0}>
+          <ChevronLeft size={18} aria-hidden="true" />
+        </button>
+        <button type="button" className="page-corner page-corner-right" aria-label={t('next')} onClick={() => flip(currentPage + 1)} disabled={currentPage >= pageCount - 1}>
+          <ChevronRight size={18} aria-hidden="true" />
+        </button>
       </div>
       <div className="flipbook-controls">
         <button type="button" className="btn btn-quiet btn-sm" onClick={() => flip(currentPage - 1)} disabled={currentPage === 0}>← {t('previous')}</button>

@@ -5,5 +5,19 @@ export default defineConfig({
   plugins: [react()],
   base: '/Ai-Chatbot-Restaurant/',
   envPrefix: ['VITE_', 'API_'],
-  build: { chunkSizeWarningLimit: 700 }
+  optimizeDeps: {
+    include: ['three', 'framer-motion', 'lucide-react', '@supabase/supabase-js']
+  },
+  build: {
+    chunkSizeWarningLimit: 800,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'vendor-react': ['react', 'react-dom'],
+          'vendor-motion': ['framer-motion'],
+          'vendor-supabase': ['@supabase/supabase-js']
+        }
+      }
+    }
+  }
 });

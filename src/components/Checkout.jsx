@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Check, Lock, ShieldCheck } from 'lucide-react';
 import { useI18n } from '../i18n.jsx';
 import { useAuth } from '../lib/auth.jsx';
 import { useCart } from '../lib/cart.jsx';
@@ -99,7 +100,9 @@ export default function Checkout({ open, onClose, onOrderComplete }) {
     <Dialog open={open} onClose={onClose} titleId="checkout-title" className="checkout-dialog">
       {success ? (
         <div className="checkout-success">
-          <span className="success-mark" aria-hidden="true">✓</span>
+          <span className="success-mark" aria-hidden="true">
+            <Check size={24} strokeWidth={2} />
+          </span>
           <p className="hero-eyebrow">{t('orderPlaced')}</p>
           <h2 id="checkout-title" className="dialog-title">
             {success.status === 'demo-paid' ? t('demoPaidTitle') : success.status === 'paid' ? t('paidTitle') : t('pendingTitle')}
@@ -115,54 +118,64 @@ export default function Checkout({ open, onClose, onOrderComplete }) {
           <button type="button" className="btn btn-primary btn-wide btn-pill" onClick={onClose}>{t('done')}</button>
         </div>
       ) : (
-        <>
-          <p className="hero-eyebrow">{t('secureCheckout')}</p>
-          <h2 id="checkout-title" className="dialog-title">{t('checkoutTitle')}</h2>
-          <p className="modal-copy">{t('checkoutSubtitle')}</p>
-
-          <h3 className="checkout-section-title">{t('contactDetails')}</h3>
-          <div className="checkout-fields">
-            <div className="field">
-              <label htmlFor="co-name">{t('fullName')}</label>
-              <input id="co-name" autoComplete="name" value={customer.name} onChange={setField('name')} placeholder={t('yourName')} />
-            </div>
-            <div className="field">
-              <label htmlFor="co-email">{t('email')}</label>
-              <input id="co-email" type="email" autoComplete="email" value={customer.email} onChange={setField('email')} placeholder="email@example.com" />
-            </div>
-            <div className="field">
-              <label htmlFor="co-phone">{t('phone')}</label>
-              <input id="co-phone" type="tel" autoComplete="tel" value={customer.phone} onChange={setField('phone')} placeholder="+62 …" />
-            </div>
-          </div>
-          <div className="field">
-            <label htmlFor="co-notes">{t('orderNotes')}</label>
-            <textarea id="co-notes" rows={2} value={notes} onChange={(event) => setNotes(event.target.value)} placeholder={t('orderNotesPlaceholder')} />
+        <div className="checkout-shell">
+          <div className="checkout-header">
+            <p className="hero-eyebrow"><Lock size={11} aria-hidden="true" /> {t('secureCheckout')}</p>
+            <h2 id="checkout-title" className="dialog-title">{t('checkoutTitle')}</h2>
+            <p className="modal-copy">{t('checkoutSubtitle')}</p>
           </div>
 
-          <h3 className="checkout-section-title">{t('orderSummary')}</h3>
-          <div className="checkout-lines">
-            {lines.map((line) => {
-              const dish = localizeDish(line.dish, lang, currency);
-              return (
-                <div className="checkout-line" key={line.id}>
-                  <span>{dish.name} <small>× {line.qty}</small></span>
-                  <b>{fmt(line.unitPriceEur * line.qty)}</b>
+          <div className="checkout-grid">
+            <div className="checkout-col">
+              <h3 className="checkout-section-title">{t('stepContact')}</h3>
+              <div className="checkout-fields">
+                <div className="field">
+                  <label htmlFor="co-name">{t('fullName')}</label>
+                  <input id="co-name" autoComplete="name" value={customer.name} onChange={setField('name')} placeholder={t('yourName')} />
                 </div>
-              );
-            })}
+                <div className="field">
+                  <label htmlFor="co-email">{t('email')}</label>
+                  <input id="co-email" type="email" autoComplete="email" value={customer.email} onChange={setField('email')} placeholder="email@example.com" />
+                </div>
+                <div className="field">
+                  <label htmlFor="co-phone">{t('phone')}</label>
+                  <input id="co-phone" type="tel" autoComplete="tel" value={customer.phone} onChange={setField('phone')} placeholder="+62 …" />
+                </div>
+              </div>
+              <div className="field">
+                <label htmlFor="co-notes">{t('orderNotes')}</label>
+                <textarea id="co-notes" rows={2} value={notes} onChange={(event) => setNotes(event.target.value)} placeholder={t('orderNotesPlaceholder')} />
+              </div>
+            </div>
+
+            <div className="checkout-col checkout-summary-col">
+              <h3 className="checkout-section-title">{t('stepReview')}</h3>
+              <div className="checkout-lines">
+                {lines.map((line) => {
+                  const dish = localizeDish(line.dish, lang, currency);
+                  return (
+                    <div className="checkout-line" key={line.id}>
+                      <span>{dish.name} <small>× {line.qty}</small></span>
+                      <b>{fmt(line.unitPriceEur * line.qty)}</b>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="checkout-total"><span>{t('total')}</span><strong>{fmt(subtotalEur)}</strong></div>
+              <p className="meta"><ShieldCheck size={13} aria-hidden="true" /> {t('paymentNote')}</p>
+
+              {!config.enabled && <p className="notice">{t('demoPaymentNote')}</p>}
+              {error && <p className="form-error" role="alert">{error}</p>}
+
+              <div className="checkout-actions">
+                <button type="button" className="btn btn-primary btn-wide btn-pill checkout-pay" onClick={pay} disabled={busy || !lines.length}>
+                  {busy ? t('processing') : config.enabled ? t('payWithMidtrans') : t('runDemoPayment')}
+                </button>
+                <button type="button" className="btn btn-quiet btn-wide" onClick={onClose}>{t('backToCart')}</button>
+              </div>
+            </div>
           </div>
-          <div className="checkout-total"><span>{t('total')}</span><strong>{fmt(subtotalEur)}</strong></div>
-          <p className="meta">{t('paymentNote')}</p>
-
-          {!config.enabled && <p className="notice">{t('demoPaymentNote')}</p>}
-          {error && <p className="form-error" role="alert">{error}</p>}
-
-          <button type="button" className="btn btn-primary btn-wide btn-pill checkout-pay" onClick={pay} disabled={busy || !lines.length}>
-            {busy ? t('processing') : config.enabled ? t('payWithMidtrans') : t('runDemoPayment')}
-          </button>
-          <button type="button" className="btn btn-quiet btn-wide" onClick={onClose}>{t('backToCart')}</button>
-        </>
+        </div>
       )}
     </Dialog>
   );

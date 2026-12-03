@@ -1,4 +1,5 @@
 import { useMemo, useState, useEffect } from 'react';
+import { CalendarCheck2, Flame, Sparkles, Sun } from 'lucide-react';
 import { useI18n } from './i18n.jsx';
 import { useCatalog } from './lib/catalog.jsx';
 import { pushBookingToSupabase, saveLocalBooking } from './lib/orders.js';
@@ -37,7 +38,7 @@ export default function Reservation({ form, setForm, lang, currency, user, onReq
   const today = useMemo(localToday, []);
   const times = useMemo(() => timesFor(form.date), [form.date]);
   const closed = form.date && times.length === 0;
-  const availableTimes = times.filter((time) => period === 'lunch' ? time < '16:00' : time >= '16:00');
+  const availableTimes = times.filter((time) => (period === 'lunch' ? time < '16:00' : time >= '16:00'));
   const restaurant = localizeRestaurant(lang);
   const dish = localizeDish(products.find((m) => m.id === form.dishId) || products[0], lang, currency);
 
@@ -85,7 +86,6 @@ export default function Reservation({ form, setForm, lang, currency, user, onReq
       setError(t('errorPastDate'));
       return;
     }
-    // Booking is a long-term commitment: members only. Food orders stay guest-friendly.
     if (!user) {
       setError(t('bookingLoginBody'));
       onRequireLogin?.('booking');
@@ -145,21 +145,52 @@ export default function Reservation({ form, setForm, lang, currency, user, onReq
 
         <div className="schedule-picker">
           <div className="schedule-heading">
-            <div><p className="hero-eyebrow">{t('pickService')}</p><h3>{t('chooseSeating')}</h3></div>
+            <div>
+              <p className="hero-eyebrow">{t('pickService')}</p>
+              <h3>{t('chooseSeating')}</h3>
+            </div>
             <span className="schedule-note">{t('confirmedPersonally')}</span>
           </div>
           <div className="schedule-cards">
-            <button type="button" className="schedule-card" aria-pressed={period === 'lunch'} disabled={Boolean(closed) || Boolean(form.date && new Date(`${form.date}T12:00:00`).getDay() !== 6)} onClick={() => { setPeriod('lunch'); if (times.includes('12:00')) setForm((f) => ({ ...f, time: '12:00' })); }}>
-              <span className="schedule-symbol">☀</span><strong>{t('longLunch')}</strong><span>{t('saturdayHours')}</span>
+            <button
+              type="button"
+              className="schedule-card"
+              aria-pressed={period === 'lunch'}
+              disabled={Boolean(closed) || Boolean(form.date && new Date(`${form.date}T12:00:00`).getDay() !== 6)}
+              onClick={() => {
+                setPeriod('lunch');
+                if (times.includes('12:00')) setForm((f) => ({ ...f, time: '12:00' }));
+              }}
+            >
+              <span className="schedule-symbol" aria-hidden="true"><Sun size={18} strokeWidth={1.6} /></span>
+              <strong>{t('longLunch')}</strong>
+              <span>{t('saturdayHours')}</span>
             </button>
-            <button type="button" className="schedule-card" aria-pressed={period === 'dinner'} disabled={Boolean(closed)} onClick={() => { setPeriod('dinner'); setForm((f) => ({ ...f, time: times.includes('19:30') ? '19:30' : times.find((time) => time >= '16:00') || '18:00' })); }}>
-              <span className="schedule-symbol">✦</span><strong>{t('firelightDinner')}</strong><span>{t('dinnerHours')}</span>
+            <button
+              type="button"
+              className="schedule-card"
+              aria-pressed={period === 'dinner'}
+              disabled={Boolean(closed)}
+              onClick={() => {
+                setPeriod('dinner');
+                setForm((f) => ({ ...f, time: times.includes('19:30') ? '19:30' : times.find((time) => time >= '16:00') || '18:00' }));
+              }}
+            >
+              <span className="schedule-symbol" aria-hidden="true"><Flame size={18} strokeWidth={1.6} /></span>
+              <strong>{t('firelightDinner')}</strong>
+              <span>{t('dinnerHours')}</span>
             </button>
           </div>
           <div className="seating-choice">
             <span>{t('tableMood')}</span>
             {CHIP_SEATS.map((seat, index) => (
-              <button key={seat} type="button" className="seat-chip" aria-pressed={form.seating === seat} onClick={() => setForm((current) => ({ ...current, seating: seat, guests: current.guests === BIG_PARTY ? '2 Guests' : current.guests }))}>
+              <button
+                key={seat}
+                type="button"
+                className="seat-chip"
+                aria-pressed={form.seating === seat}
+                onClick={() => setForm((current) => ({ ...current, seating: seat, guests: current.guests === BIG_PARTY ? '2 Guests' : current.guests }))}
+              >
                 {isId ? CHIP_LABELS_ID[index] : CHIP_LABELS_EN[index]}
               </button>
             ))}
@@ -225,20 +256,33 @@ export default function Reservation({ form, setForm, lang, currency, user, onReq
           <textarea id="r-notes" rows={3} value={form.notes} onChange={set('notes')} placeholder={t('allergiesPlaceholder')} />
         </div>
 
-        <button type="submit" className="btn btn-primary btn-wide">
+        <button type="submit" className="btn btn-primary btn-wide btn-pill">
           {t('prepareEmail')}
         </button>
         <p className="meta">{t('emailNote')}</p>
       </form>
 
       <aside className="res-summary" aria-label="Reservation summary">
-        <h3 className="summary-title">{t('yourRequest')}</h3>
+        <div className="res-summary-head">
+          <span className="res-summary-icon" aria-hidden="true"><Sparkles size={16} /></span>
+          <div>
+            <p className="hero-eyebrow">{restaurant.name}</p>
+            <h3 className="summary-title">{t('yourRequest')}</h3>
+          </div>
+        </div>
+
         <dl className="facts">
           <div><dt>{t('guest')}</dt><dd>{form.name || t('notEntered')}</dd></div>
           <div><dt>{t('when')}</dt><dd>{form.date ? `${form.date}, ${closed ? t('closedSummary') : form.time}` : t('chooseDate')}</dd></div>
           <div><dt>{t('party')}</dt><dd>{guestLabel(form.guests)}, {seatingLabel(form.seating)}</dd></div>
-          <div><dt>{t('dish')}</dt><dd>{dish.name} ({fmt(dish.price)})</dd></div>
+          <div><dt>{t('dish')}</dt><dd>{dish?.name} ({fmt(dish?.price || 0)})</dd></div>
         </dl>
+
+        <div className="res-summary-note">
+          <CalendarCheck2 size={15} aria-hidden="true" />
+          <span>{restaurant.dressCode}</span>
+        </div>
+
         {prepared && (
           <p className="notice" role="status">
             {t('bookingSaved')} {t('preparedNoteA')}{' '}

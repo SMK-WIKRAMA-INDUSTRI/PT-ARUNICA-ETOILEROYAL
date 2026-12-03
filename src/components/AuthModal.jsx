@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ArrowRight, Shield, User } from 'lucide-react';
 import { useAuth, DEMO_ACCOUNTS } from '../lib/auth.jsx';
 import { useI18n } from '../i18n.jsx';
 import Dialog from './Dialog.jsx';
@@ -92,7 +93,7 @@ export default function AuthModal({ open, onClose, reason = '', onAuthenticated 
             </div>
             {error && <p className="form-error" role="alert">{error}</p>}
             {info && <p className="notice" role="status">{info}</p>}
-            <button type="submit" className="btn btn-primary btn-wide" disabled={busy}>
+            <button type="submit" className="btn btn-primary btn-wide btn-pill" disabled={busy}>
               {busy ? t('processing') : mode === 'signup' ? t('createAccount') : t('signIn')}
             </button>
           </form>
@@ -103,14 +104,14 @@ export default function AuthModal({ open, onClose, reason = '', onAuthenticated 
       <div className="demo-accounts">
         <p className="label">{t('demoAccounts')}</p>
         <button type="button" className="demo-account" onClick={() => enterDemo('member')}>
-          <span className="demo-avatar">✦</span>
+          <span className="demo-avatar"><User size={16} aria-hidden="true" /></span>
           <span><b>{t('continueAsMember')}</b><small>{DEMO_ACCOUNTS.member.email}</small></span>
-          <span aria-hidden="true">→</span>
+          <ArrowRight size={15} aria-hidden="true" />
         </button>
         <button type="button" className="demo-account" onClick={() => enterDemo('admin')}>
-          <span className="demo-avatar demo-avatar-admin">✧</span>
+          <span className="demo-avatar demo-avatar-admin"><Shield size={16} aria-hidden="true" /></span>
           <span><b>{t('continueAsAdmin')}</b><small>{DEMO_ACCOUNTS.admin.email}</small></span>
-          <span aria-hidden="true">→</span>
+          <ArrowRight size={15} aria-hidden="true" />
         </button>
         <p className="meta">{t('demoNote')}</p>
       </div>

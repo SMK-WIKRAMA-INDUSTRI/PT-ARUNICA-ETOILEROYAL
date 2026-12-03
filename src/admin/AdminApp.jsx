@@ -1,10 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowLeft, CalendarDays, Check, FolderKanban, LayoutDashboard,
+  LogOut, Menu, Moon, Receipt, RefreshCw, Search, Settings, Sun,
+  UtensilsCrossed, X
+} from 'lucide-react';
 import AuthModal from '../components/AuthModal.jsx';
 import { imageFallbackUrl, imageFor } from '../foodImages.js';
 import { useI18n } from '../i18n.jsx';
 import { useAuth } from '../lib/auth.jsx';
 import { useCatalog } from '../lib/catalog.jsx';
-import { fetchAdminBookings, fetchAdminOrders, readLocalBookings, readLocalOrders } from '../lib/orders.js';
+import {
+  fetchAdminBookings, fetchAdminOrders, readLocalBookings,
+  readLocalOrders, updateBookingStatusOnServer
+} from '../lib/orders.js';
 import { navigate } from '../lib/router.js';
 import { useTheme } from '../hooks.js';
 
@@ -58,6 +66,15 @@ export default function AdminApp() {
   const [authOpen, setAuthOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
+  const [orderQuery, setOrderQuery] = useState('');
+  const [orderStatusFilter, setOrderStatusFilter] = useState('all');
+  const [orderSort, setOrderSort] = useState('newest');
+  const [selectedOrder, setSelectedOrder] = useState(null);
+
+  const [bookingQuery, setBookingQuery] = useState('');
+  const [bookingStatusFilter, setBookingStatusFilter] = useState('all');
+  const [selectedBooking, setSelectedBooking] = useState(null);
+
   const [categoryDraft, setCategoryDraft] = useState(blankCategory);
   const [productDraft, setProductDraft] = useState(blankProduct);
   const [profileDraft, setProfileDraft] = useState(profile);
@@ -81,17 +98,79 @@ export default function AdminApp() {
 
   useEffect(() => { if (isAdmin) load(); }, [isAdmin, load]);
 
-  const paidOrders = orders.filter((order) => ['paid', 'demo-paid', 'served'].includes(order.status));
-  const revenue = paidOrders.reduce((sum, order) => sum + (Number(order.subtotalIdr) || 0), 0);
-  const pendingOrders = orders.filter((order) => order.status === 'pending').length;
+  const paidOrders = useMemo(
+    () => orders.filter((order) => ['paid', 'demo-paid', 'served'].includes(order.status)),
+    [orders]
+  );
+  const revenue = useMemo(
+    () => paidOrders.reduce((sum, order) => sum + (Number(order.subtotalIdr) || 0), 0),
+    [paidOrders]
+  );
+  const pendingOrders = useMemo(
+    () => orders.filter((order) => order.status === 'pending').length,
+    [orders]
+  );
+
+  // Real computed chart metrics (never fabricated)
+  const orderMix = useMemo(() => {
+    const paidCount = paidOrders.length;
+    const pendingCount = orders.filter((o) => o.status === 'pending').length;
+    const failedCount = orders.filter((o) => ['failed', 'cancelled'].includes(o.status)).length;
+    const total = Math.max(1, orders.length);
+    return {
+      total: orders.length,
+      segments: [
+        { key: 'paid', label: t('paidOrders'), count: paidCount, pct: (paidCount / total) * 100, color: '#4E9F6E' },
+        { key: 'pending', label: t('pendingOrders'), count: pendingCount, pct: (pendingCount / total) * 100, color: '#C5A46D' },
+        { key: 'failed', label: 'Failed / Cancelled', count: failedCount, pct: (failedCount / total) * 100, color: '#B25050' }
+      ]
+    };
+  }, [orders, paidOrders.length, t]);
+
+  const catalogMix = useMemo(() => {
+    const maxCount = Math.max(1, ...categories.map((c) => products.filter((p) => p.category === c.id).length));
+    return categories.map((c) => {
+      const items = products.filter((p) => p.category === c.id);
+      const avgEur = items.length ? items.reduce((s, p) => s + (Number(p.price) || 0), 0) / items.length : 0;
+      return {
+        id: c.id,
+        label: lang === 'ID' ? (c.nameId || c.name) : c.name,
+        count: items.length,
+        avgEur,
+        pct: (items.length / maxCount) * 100
+      };
+    });
+  }, [categories, products, lang]);
+
+  const filteredOrders = useMemo(() => {
+    const q = orderQuery.trim().toLowerCase();
+    const list = orders.filter((order) => {
+      if (orderStatusFilter !== 'all' && order.status !== orderStatusFilter) return false;
+      if (q && !`${order.orderRef} ${order.customerName} ${order.customerEmail}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+    if (orderSort === 'highest') {
+      return [...list].sort((a, b) => (Number(b.subtotalIdr) || 0) - (Number(a.subtotalIdr) || 0));
+    }
+    return list;
+  }, [orders, orderQuery, orderStatusFilter, orderSort]);
+
+  const filteredBookings = useMemo(() => {
+    const q = bookingQuery.trim().toLowerCase();
+    return bookings.filter((booking) => {
+      if (bookingStatusFilter !== 'all' && (booking.status || 'requested') !== bookingStatusFilter) return false;
+      if (q && !`${booking.guestName} ${booking.guestEmail} ${booking.seating} ${booking.bookingRef}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [bookings, bookingQuery, bookingStatusFilter]);
 
   const navItems = useMemo(() => [
-    { id: 'overview', label: t('dashboard'), icon: '▦' },
-    { id: 'orders', label: t('ordersTab'), icon: '▤' },
-    { id: 'bookings', label: t('bookingsTab'), icon: '◫' },
-    { id: 'categories', label: t('categories'), icon: '◈' },
-    { id: 'products', label: t('products'), icon: '◇' },
-    { id: 'settings', label: t('profileSettings'), icon: '⚙' }
+    { id: 'overview', label: t('dashboard'), Icon: LayoutDashboard },
+    { id: 'orders', label: t('ordersTab'), Icon: Receipt },
+    { id: 'bookings', label: t('bookingsTab'), Icon: CalendarDays },
+    { id: 'categories', label: t('categories'), Icon: FolderKanban },
+    { id: 'products', label: t('products'), Icon: UtensilsCrossed },
+    { id: 'settings', label: t('profileSettings'), Icon: Settings }
   ], [t]);
 
   const setProductField = (key, value) => setProductDraft((current) => ({ ...current, [key]: value }));
@@ -153,6 +232,13 @@ export default function AdminApp() {
     } catch (error) { notify(error.message); }
   };
 
+  const handleBookingStatus = async (bookingRef, nextStatus) => {
+    await updateBookingStatusOnServer(bookingRef, nextStatus);
+    setBookings((prev) => prev.map((b) => (b.bookingRef === bookingRef ? { ...b, status: nextStatus } : b)));
+    setSelectedBooking((prev) => (prev && prev.bookingRef === bookingRef ? { ...prev, status: nextStatus } : prev));
+    notify(t('saved'));
+  };
+
   if (!authReady || !catalogReady) {
     return <div className="admin-loading">{t('loading')}</div>;
   }
@@ -165,7 +251,7 @@ export default function AdminApp() {
           <h1>{t('adminTitle')}</h1>
           <p className="modal-copy">{t('adminGateBody')}</p>
           <div className="actions">
-            <button type="button" className="btn btn-primary" onClick={() => setAuthOpen(true)}>{t('signIn')}</button>
+            <button type="button" className="btn btn-primary btn-pill" onClick={() => setAuthOpen(true)}>{t('signIn')}</button>
             <button type="button" className="btn btn-quiet" onClick={() => navigate('site')}>{t('backToSite')}</button>
           </div>
         </div>
@@ -174,48 +260,50 @@ export default function AdminApp() {
     );
   }
 
-  const renderOrders = (limit) => {
-    const rows = limit ? orders.slice(0, limit) : orders;
-    return (
-      <div className="admin-list">
-        {rows.length ? rows.map((order) => (
-          <article className="admin-row" key={order.orderRef}>
-            <div className="admin-row-main">
-              <b>{order.orderRef}</b>
-              <span className="meta">{order.customerName} · {order.customerEmail}</span>
-              <span className="meta">{new Date(order.createdAt).toLocaleString()}</span>
-              <span className="meta">{(order.items || []).map((item) => `${item.qty}× ${item.name}`).join(', ')}</span>
-            </div>
-            <div className="admin-row-side">
-              <b>{rupiah(order.subtotalIdr)}</b>
-              <span className={`status-badge status-${String(order.status).replace(/[^a-z]/g, '')}`}>{STATUS_LABEL[order.status] || order.status}</span>
-            </div>
-          </article>
-        )) : <p className="admin-empty">{t('noOrders')}</p>}
-      </div>
-    );
-  };
+  const renderOrders = (rows, interactive = false) => (
+    <div className="admin-list">
+      {rows.length ? rows.map((order) => (
+        <article
+          className={`admin-row ${interactive ? 'is-interactive' : ''} ${selectedOrder?.orderRef === order.orderRef ? 'is-selected' : ''}`}
+          key={order.orderRef}
+          onClick={interactive ? () => setSelectedOrder(order) : undefined}
+        >
+          <div className="admin-row-main">
+            <b>{order.orderRef}</b>
+            <span className="meta">{order.customerName} · {order.customerEmail}</span>
+            <span className="meta">{new Date(order.createdAt).toLocaleString()}</span>
+            <span className="meta">{(order.items || []).map((item) => `${item.qty}× ${item.name}`).join(', ')}</span>
+          </div>
+          <div className="admin-row-side">
+            <b>{rupiah(order.subtotalIdr)}</b>
+            <span className={`status-badge status-${String(order.status).replace(/[^a-z]/g, '')}`}>{STATUS_LABEL[order.status] || order.status}</span>
+          </div>
+        </article>
+      )) : <p className="admin-empty">{orders.length ? t('noMatchingRecords') : t('noOrders')}</p>}
+    </div>
+  );
 
-  const renderBookings = (limit) => {
-    const rows = limit ? bookings.slice(0, limit) : bookings;
-    return (
-      <div className="admin-list">
-        {rows.length ? rows.map((booking) => (
-          <article className="admin-row" key={booking.bookingRef}>
-            <div className="admin-row-main">
-              <b>{booking.guestName}</b>
-              <span className="meta">{booking.guestEmail} · {booking.guestPhone}</span>
-              <span className="meta">{booking.bookingDate} · {booking.bookingTime} · {booking.guests}</span>
-              <span className="meta">{booking.seating}{booking.dishId ? ` · ${localizeDish({ id: booking.dishId, name: booking.dishId }, lang).name}` : ''}</span>
-            </div>
-            <div className="admin-row-side">
-              <span className={`status-badge status-${booking.status || 'requested'}`}>{STATUS_LABEL[booking.status] || 'Requested'}</span>
-            </div>
-          </article>
-        )) : <p className="admin-empty">{t('noBookings')}</p>}
-      </div>
-    );
-  };
+  const renderBookings = (rows, interactive = false) => (
+    <div className="admin-list">
+      {rows.length ? rows.map((booking) => (
+        <article
+          className={`admin-row ${interactive ? 'is-interactive' : ''} ${selectedBooking?.bookingRef === booking.bookingRef ? 'is-selected' : ''}`}
+          key={booking.bookingRef}
+          onClick={interactive ? () => setSelectedBooking(booking) : undefined}
+        >
+          <div className="admin-row-main">
+            <b>{booking.guestName}</b>
+            <span className="meta">{booking.guestEmail} · {booking.guestPhone}</span>
+            <span className="meta">{booking.bookingDate} · {booking.bookingTime} · {booking.guests}</span>
+            <span className="meta">{booking.seating}{booking.dishId ? ` · ${localizeDish({ id: booking.dishId, name: booking.dishId }, lang).name}` : ''}</span>
+          </div>
+          <div className="admin-row-side">
+            <span className={`status-badge status-${booking.status || 'requested'}`}>{STATUS_LABEL[booking.status] || 'Requested'}</span>
+          </div>
+        </article>
+      )) : <p className="admin-empty">{bookings.length ? t('noMatchingRecords') : t('noBookings')}</p>}
+    </div>
+  );
 
   return (
     <div className="admin-shell">
@@ -228,29 +316,37 @@ export default function AdminApp() {
           </span>
         </div>
         <nav aria-label={t('dashboard')} className="admin-nav">
-          {navItems.map((item) => (
+          {navItems.map(({ id, label, Icon }) => (
             <button
-              key={item.id}
+              key={id}
               type="button"
-              className={section === item.id ? 'is-active' : ''}
-              aria-current={section === item.id ? 'page' : undefined}
-              onClick={() => { setSection(item.id); setMobileNavOpen(false); }}
+              className={section === id ? 'is-active' : ''}
+              aria-current={section === id ? 'page' : undefined}
+              onClick={() => { setSection(id); setMobileNavOpen(false); }}
             >
-              <span aria-hidden="true">{item.icon}</span>{item.label}
+              <Icon size={16} aria-hidden="true" />
+              <span>{label}</span>
             </button>
           ))}
         </nav>
         <div className="admin-sidebar-foot">
           <span className="meta">{t('signedInAs')}<br /><b>{user?.email}</b></span>
-          <button type="button" className="btn btn-quiet btn-sm btn-wide" onClick={navigateSite}>{t('backToSite')}</button>
-          <button type="button" className="btn btn-quiet btn-sm btn-wide" onClick={async () => { await signOut(); navigate('site'); }}>{t('signOut')}</button>
+          <button type="button" className="btn btn-quiet btn-sm btn-wide" onClick={navigateSite}>
+            <ArrowLeft size={14} aria-hidden="true" />
+            <span>{t('backToSite')}</span>
+          </button>
+          <button type="button" className="btn btn-quiet btn-sm btn-wide" onClick={async () => { await signOut(); navigate('site'); }}>
+            <LogOut size={14} aria-hidden="true" />
+            <span>{t('signOut')}</span>
+          </button>
         </div>
       </aside>
 
       <div className="admin-main">
         <header className="admin-topbar">
           <button type="button" className="btn btn-quiet btn-sm admin-menu-toggle" aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen(!mobileNavOpen)}>
-            {mobileNavOpen ? t('close') : t('menuButton')}
+            {mobileNavOpen ? <X size={15} aria-hidden="true" /> : <Menu size={15} aria-hidden="true" />}
+            <span>{mobileNavOpen ? t('close') : t('menuButton')}</span>
           </button>
           <div className="admin-topbar-title">
             <span className="hero-eyebrow">{t('adminBadge')} CONSOLE</span>
@@ -259,9 +355,13 @@ export default function AdminApp() {
           <div className="admin-topbar-actions">
             <span className="admin-source" title={t('storageSource')}>{source === 'supabase' ? 'Supabase' : source === 'demo' ? t('demoData') : 'Local'}</span>
             <button type="button" className="btn btn-quiet btn-sm" onClick={toggleTheme} aria-pressed={theme === 'dark'}>
-              {theme === 'dark' ? t('light') : t('dark')}
+              {theme === 'dark' ? <Sun size={14} aria-hidden="true" /> : <Moon size={14} aria-hidden="true" />}
+              <span>{theme === 'dark' ? t('light') : t('dark')}</span>
             </button>
-            <button type="button" className="btn btn-quiet btn-sm" onClick={load}>{loading ? '…' : `↻ ${t('refresh')}`}</button>
+            <button type="button" className="btn btn-quiet btn-sm" onClick={load}>
+              <RefreshCw size={14} className={loading ? 'spin' : ''} aria-hidden="true" />
+              <span>{t('refresh')}</span>
+            </button>
           </div>
         </header>
 
@@ -277,6 +377,7 @@ export default function AdminApp() {
                   <p className="lede">{t('dashboardLede')}</p>
                 </div>
               </div>
+
               <div className="admin-stat-grid">
                 <div className="admin-stat"><span>{t('revenue')}</span><b>{rupiah(revenue)}</b></div>
                 <div className="admin-stat"><span>{t('paidOrders')}</span><b>{paidOrders.length}</b></div>
@@ -285,16 +386,61 @@ export default function AdminApp() {
                 <div className="admin-stat"><span>{t('products')}</span><b>{products.length}</b></div>
                 <div className="admin-stat"><span>{t('categories')}</span><b>{categories.length}</b></div>
               </div>
+
+              <div className="admin-columns">
+                <section className="admin-card">
+                  <div className="admin-card-head">
+                    <h2>{t('revenueBreakdown')}</h2>
+                    <span className="meta">{orderMix.total} {t('ordersTab').toLowerCase()}</span>
+                  </div>
+                  <div className="admin-chart-bar" role="img" aria-label={t('revenueBreakdown')}>
+                    {orderMix.total > 0 ? orderMix.segments.map((seg) => seg.count > 0 && (
+                      <span key={seg.key} style={{ width: `${seg.pct}%`, background: seg.color }} title={`${seg.label}: ${seg.count}`} />
+                    )) : <span style={{ width: '100%', background: 'var(--line)' }} />}
+                  </div>
+                  <ul className="admin-chart-legend">
+                    {orderMix.segments.map((seg) => (
+                      <li key={seg.key}>
+                        <span className="legend-dot" style={{ background: seg.color }} />
+                        <span>{seg.label}</span>
+                        <b>{seg.count}</b>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+
+                <section className="admin-card">
+                  <div className="admin-card-head">
+                    <h2>{t('catalogMix')}</h2>
+                    <span className="meta">{products.length} {t('products').toLowerCase()}</span>
+                  </div>
+                  <div className="admin-bar-list">
+                    {catalogMix.map((cat) => (
+                      <div key={cat.id} className="admin-bar-row">
+                        <div className="admin-bar-meta">
+                          <span>{cat.label}</span>
+                          <small>{cat.count} · avg {fmt(cat.avgEur)}</small>
+                        </div>
+                        <div className="admin-bar-track">
+                          <span style={{ width: `${cat.pct}%` }} />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              </div>
+
               <div className="admin-columns">
                 <section className="admin-card">
                   <div className="admin-card-head"><h2>{t('recentOrders')}</h2><button type="button" className="link-button" onClick={() => setSection('orders')}>{t('viewAll')} →</button></div>
-                  {renderOrders(3)}
+                  {renderOrders(orders.slice(0, 3), false)}
                 </section>
                 <section className="admin-card">
                   <div className="admin-card-head"><h2>{t('recentBookings')}</h2><button type="button" className="link-button" onClick={() => setSection('bookings')}>{t('viewAll')} →</button></div>
-                  {renderBookings(3)}
+                  {renderBookings(bookings.slice(0, 3), false)}
                 </section>
               </div>
+
               <div className="admin-card">
                 <h2>{t('quickActions')}</h2>
                 <div className="actions">
@@ -307,17 +453,121 @@ export default function AdminApp() {
           )}
 
           {section === 'orders' && (
-            <section className="admin-card">
-              <div className="admin-card-head"><h1 className="h2">{t('ordersTab')}</h1><button type="button" className="btn btn-quiet btn-sm" onClick={load}>{t('refresh')}</button></div>
-              {renderOrders()}
-            </section>
+            <div className={`admin-split ${selectedOrder ? 'wide' : ''}`}>
+              <section className="admin-card">
+                <div className="admin-card-head">
+                  <h1 className="h2">{t('ordersTab')}</h1>
+                  <button type="button" className="btn btn-quiet btn-sm" onClick={load}>{t('refresh')}</button>
+                </div>
+                <div className="admin-toolbar">
+                  <div className="search-wrap admin-search-wrap">
+                    <Search size={14} className="search-icon" aria-hidden="true" />
+                    <input className="search" value={orderQuery} onChange={(e) => setOrderQuery(e.target.value)} placeholder={t('searchOrders')} aria-label={t('searchOrders')} />
+                  </div>
+                  <select className="admin-select" value={orderStatusFilter} onChange={(e) => setOrderStatusFilter(e.target.value)} aria-label={t('status')}>
+                    <option value="all">{t('allStatuses')}</option>
+                    <option value="paid">Paid</option>
+                    <option value="demo-paid">Demo paid</option>
+                    <option value="pending">Pending</option>
+                    <option value="failed">Failed</option>
+                  </select>
+                  <select className="admin-select" value={orderSort} onChange={(e) => setOrderSort(e.target.value)} aria-label="Sort">
+                    <option value="newest">{t('sortNewest')}</option>
+                    <option value="highest">{t('sortHighest')}</option>
+                  </select>
+                </div>
+                {renderOrders(filteredOrders, true)}
+              </section>
+
+              {selectedOrder && (
+                <aside className="admin-card admin-detail-panel">
+                  <div className="admin-card-head">
+                    <h2>{t('orderDetails')}</h2>
+                    <button type="button" className="btn btn-quiet btn-sm" onClick={() => setSelectedOrder(null)} aria-label={t('closeDetails')}>
+                      <X size={14} aria-hidden="true" />
+                    </button>
+                  </div>
+                  <dl className="facts">
+                    <div><dt>{t('orderRef')}</dt><dd><code>{selectedOrder.orderRef}</code></dd></div>
+                    <div><dt>{t('guest')}</dt><dd>{selectedOrder.customerName}</dd></div>
+                    <div><dt>{t('email')}</dt><dd>{selectedOrder.customerEmail}</dd></div>
+                    <div><dt>{t('phone')}</dt><dd>{selectedOrder.customerPhone}</dd></div>
+                    <div><dt>{t('status')}</dt><dd><span className={`status-badge status-${String(selectedOrder.status).replace(/[^a-z]/g, '')}`}>{STATUS_LABEL[selectedOrder.status] || selectedOrder.status}</span></dd></div>
+                    <div><dt>{t('total')}</dt><dd><b>{rupiah(selectedOrder.subtotalIdr)}</b></dd></div>
+                  </dl>
+                  <div>
+                    <h3 className="label">{t('itemsOrdered')}</h3>
+                    <ul className="admin-detail-items">
+                      {(selectedOrder.items || []).map((item, idx) => (
+                        <li key={`${item.id}-${idx}`}>
+                          <span>{item.qty}× {item.name}</span>
+                          <b>{rupiah((item.unitPriceIdr || 0) * (item.qty || 1))}</b>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                  {selectedOrder.notes && (
+                    <p className="meta">{t('notes')}: {selectedOrder.notes}</p>
+                  )}
+                </aside>
+              )}
+            </div>
           )}
 
           {section === 'bookings' && (
-            <section className="admin-card">
-              <div className="admin-card-head"><h1 className="h2">{t('bookingsTab')}</h1><button type="button" className="btn btn-quiet btn-sm" onClick={load}>{t('refresh')}</button></div>
-              {renderBookings()}
-            </section>
+            <div className={`admin-split ${selectedBooking ? 'wide' : ''}`}>
+              <section className="admin-card">
+                <div className="admin-card-head">
+                  <h1 className="h2">{t('bookingsTab')}</h1>
+                  <button type="button" className="btn btn-quiet btn-sm" onClick={load}>{t('refresh')}</button>
+                </div>
+                <div className="admin-toolbar">
+                  <div className="search-wrap admin-search-wrap">
+                    <Search size={14} className="search-icon" aria-hidden="true" />
+                    <input className="search" value={bookingQuery} onChange={(e) => setBookingQuery(e.target.value)} placeholder={t('searchBookings')} aria-label={t('searchBookings')} />
+                  </div>
+                  <select className="admin-select" value={bookingStatusFilter} onChange={(e) => setBookingStatusFilter(e.target.value)} aria-label={t('status')}>
+                    <option value="all">{t('allStatuses')}</option>
+                    <option value="requested">Requested</option>
+                    <option value="confirmed">Confirmed</option>
+                    <option value="declined">Declined</option>
+                  </select>
+                </div>
+                {renderBookings(filteredBookings, true)}
+              </section>
+
+              {selectedBooking && (
+                <aside className="admin-card admin-detail-panel">
+                  <div className="admin-card-head">
+                    <h2>{t('bookingDetails')}</h2>
+                    <button type="button" className="btn btn-quiet btn-sm" onClick={() => setSelectedBooking(null)} aria-label={t('closeDetails')}>
+                      <X size={14} aria-hidden="true" />
+                    </button>
+                  </div>
+                  <dl className="facts">
+                    <div><dt>Ref</dt><dd><code>{selectedBooking.bookingRef}</code></dd></div>
+                    <div><dt>{t('guest')}</dt><dd>{selectedBooking.guestName}</dd></div>
+                    <div><dt>{t('email')}</dt><dd>{selectedBooking.guestEmail}</dd></div>
+                    <div><dt>{t('phone')}</dt><dd>{selectedBooking.guestPhone}</dd></div>
+                    <div><dt>{t('when')}</dt><dd>{selectedBooking.bookingDate} · {selectedBooking.bookingTime}</dd></div>
+                    <div><dt>{t('party')}</dt><dd>{selectedBooking.guests}</dd></div>
+                    <div><dt>{t('seating')}</dt><dd>{selectedBooking.seating}</dd></div>
+                    <div><dt>{t('status')}</dt><dd><span className={`status-badge status-${selectedBooking.status || 'requested'}`}>{STATUS_LABEL[selectedBooking.status] || 'Requested'}</span></dd></div>
+                  </dl>
+                  {selectedBooking.notes && <p className="meta">{t('notes')}: {selectedBooking.notes}</p>}
+                  <div className="actions">
+                    <button type="button" className="btn btn-primary btn-sm" onClick={() => handleBookingStatus(selectedBooking.bookingRef, 'confirmed')}>
+                      <Check size={14} aria-hidden="true" />
+                      <span>{t('confirmBooking')}</span>
+                    </button>
+                    <button type="button" className="btn btn-quiet btn-sm" onClick={() => handleBookingStatus(selectedBooking.bookingRef, 'declined')}>
+                      <X size={14} aria-hidden="true" />
+                      <span>{t('declineBooking')}</span>
+                    </button>
+                  </div>
+                </aside>
+              )}
+            </div>
           )}
 
           {section === 'categories' && (
@@ -326,7 +576,7 @@ export default function AdminApp() {
                 <div className="admin-card-head"><h1 className="h2">{t('categories')}</h1><button type="button" className="btn btn-primary btn-sm" onClick={openNewCategory}>+ {t('newCategory')}</button></div>
                 <div className="admin-table">
                   {categories.map((row) => (
-                    <div className="admin-table-row" key={row.id}>
+                    <div className="admin-table-row admin-table-row--no-thumb" key={row.id}>
                       <div>
                         <b>{row.name}</b>
                         <span className="meta">{row.nameId || '—'} · {row.id}</span>

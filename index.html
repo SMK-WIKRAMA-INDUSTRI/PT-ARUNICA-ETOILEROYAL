@@ -5,16 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>ÉTOILE ROYALE | Luxury Steakhouse, Luxembourg City</title>
     <meta name="description" content="Dry-aged steaks, Miyazaki A5 Wagyu and a five-course tasting menu at 26 Rue Notre-Dame, Luxembourg City." />
-    <meta name="theme-color" content="#181222" />
+    <meta name="theme-color" content="#0B0A09" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <script>
       (function () {
         try {
           var saved = localStorage.getItem('etoile-theme');
-          var dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-          document.documentElement.dataset.theme = saved || (dark ? 'dark' : 'light');
+          document.documentElement.dataset.theme = saved || 'dark';
         } catch (e) {
-          document.documentElement.dataset.theme = 'light';
+          document.documentElement.dataset.theme = 'dark';
         }
       })();
     </script>
