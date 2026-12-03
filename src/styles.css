@@ -1502,3 +1502,28 @@ img[src=''] { visibility: hidden; }
   background: rgba(0, 0, 0, 0.25);
   border: 1px solid var(--border, rgba(180, 148, 92, 0.2));
 }
+
+/* ── Concierge Checkout Assist & Choice Chips ─────────────────────────────── */
+.chat-checkout-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.65rem 0 0.35rem;
+}
+
+.chat-checkout-hint {
+  font-size: 0.85rem;
+  color: var(--muted, #a89f91);
+}
+
+.chat-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin: 0.55rem 0 0.75rem;
+}
+
+.chat-choice-btn {
+  font-size: 0.82rem;
+}

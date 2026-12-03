@@ -38,7 +38,26 @@ import ChatMessage from './components/concierge/ChatMessage.jsx';
 import QuickPrompt from './components/concierge/QuickPrompt.jsx';
 import ChatInput from './components/concierge/ChatInput.jsx';
 
-export default function Concierge({ open, onClose, lang, onLang, currency, messages, typing, error, providerLabel, onSend, onAppendMessage, onUpdateAssistantMessage, onPickDish, onAddDish }) {
+export default function Concierge({
+  open,
+  onClose,
+  lang,
+  onLang,
+  currency,
+  messages,
+  typing,
+  error,
+  providerLabel,
+  cartCount = 0,
+  onSend,
+  onAppendMessage,
+  onUpdateAssistantMessage,
+  onPickDish,
+  onAddDish,
+  onAddToCart,
+  onOpenCart,
+  onOpenCheckout,
+}) {
   const { t } = useI18n();
   const panelRef = useRef(null);
   const inputRef = useRef(null);
@@ -76,7 +95,26 @@ export default function Concierge({ open, onClose, lang, onLang, currency, messa
   // Every hook must run before this early return (rules of hooks).
   if (!open) return null;
 
-  const quickPrompts = [t('quick1'), t('quick2'), t('quick3'), t('quick4')];
+  const quickPrompts = [
+    t('quick1'),
+    t('quick2'),
+    t('quick3'),
+    t('quick4'),
+    lang === 'ID' ? 'Bantu saya checkout' : 'Help me checkout',
+  ];
+
+  const handleChoiceSelect = (choice) => {
+    const q = String(choice || '').toLowerCase();
+    if ((q.includes('lihat keranjang') || q.includes('view cart')) && onOpenCart) {
+      onOpenCart();
+      return;
+    }
+    if ((q.includes('buka checkout') || q.includes('proceed to checkout') || q === 'checkout') && cartCount > 0 && onOpenCheckout) {
+      onOpenCheckout();
+      return;
+    }
+    onSend?.(choice);
+  };
 
   const submit = (e) => {
     e.preventDefault();
@@ -536,8 +574,13 @@ export default function Concierge({ open, onClose, lang, onLang, currency, messa
               message={m}
               lang={lang}
               currency={currency}
+              cartCount={cartCount}
               onPickDish={onPickDish}
               onAddDish={onAddDish}
+              onAddToCart={onAddToCart}
+              onOpenCart={onOpenCart}
+              onOpenCheckout={onOpenCheckout}
+              onSelectChoice={handleChoiceSelect}
             />
           ))}
           {typing && (

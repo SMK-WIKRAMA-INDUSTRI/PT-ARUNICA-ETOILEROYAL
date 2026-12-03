@@ -34,6 +34,11 @@ const REPLIES = {
     en: (fmt) => `For an unforgettable evening I suggest the Japanese A5 Wagyu Ribeye (${fmt(95)}), seared over Binchotan charcoal, or the Royal Tomahawk Steak (${fmt(120)}), aged 45 days in Himalayan salt.`,
     id: (fmt) => `Untuk malam yang tak terlupakan saya sarankan Japanese A5 Wagyu Ribeye (${fmt(95)}), dibakar di atas arang Binchotan, atau Royal Tomahawk Steak (${fmt(120)}), dimaturasi 45 hari dalam garam Himalaya.`
   },
+  checkout: {
+    ids: ['wagyu-ribeye', 'royal-tomahawk', 'the-royal-experience'],
+    en: () => 'I can help you check out right away. Choose an option below to open Checkout, review your cart, or add a signature dish first.',
+    id: () => 'Saya siap membantu proses checkout Anda. Pilih salah satu opsi di bawah untuk langsung membuka Checkout, melihat keranjang, atau menambah hidangan terlebih dahulu.'
+  },
   about: {
     ids: ['the-royal-experience', 'wagyu-ribeye', 'royal-berry-sparkle'],
     en: (fmt) => `Welcome to ÉTOILE ROYALE in Luxembourg City. Explore our dry-aged Signature Steaks, the five-course Royal Experience (${fmt(145)} per person), or ask me about pairings, hours and dietary needs.`,
@@ -43,10 +48,29 @@ const REPLIES = {
 
 const has = (q, words) => words.some((w) => q.includes(w));
 
+export function detectCheckoutAction(text) {
+  const q = String(text || '').toLowerCase();
+  if (has(q, ['lihat keranjang', 'cek keranjang', 'open cart', 'view cart', 'isi keranjang'])) return 'open_cart';
+  if (has(q, ['checkout', 'check out', 'bayar', 'pembayaran', 'pesan sekarang', 'order sekarang', 'lanjut bayar', 'pay now', 'complete order'])) return 'checkout';
+  return null;
+}
+
+export function defaultChoicesForAction(action, lang = 'EN') {
+  const id = lang === 'ID';
+  if (action === 'checkout' || action === 'open_cart') {
+    return id
+      ? ['Buka Checkout Sekarang', 'Lihat Keranjang', 'Rekomendasikan hidangan pendamping']
+      : ['Proceed to Checkout', 'View Cart', 'Recommend a side or dessert'];
+  }
+  return [];
+}
+
 export function groundedReply(text, lang = 'EN', currency = 'IDR') {
   const q = String(text || '').toLowerCase();
+  const action = detectCheckoutAction(q);
   let key = 'about';
-  if (has(q, ['vegetar', 'vegan', 'allerg', 'alerg', 'gluten', 'végétar'])) key = 'diet';
+  if (action) key = 'checkout';
+  else if (has(q, ['vegetar', 'vegan', 'allerg', 'alerg', 'gluten', 'végétar'])) key = 'diet';
   else if (has(q, ['dessert', 'sweet', 'chocolate', 'cokelat', 'brûlée', 'brulee', 'pistachio', 'manis', 'penutup'])) key = 'dessert';
   else if (has(q, ['drink', 'beverage', 'minum', 'sparkle', 'matcha', 'pairing', 'padanan', 'boisson', 'getränk'])) key = 'drinks';
   else if (has(q, ['reserv', 'pesan', 'book', 'hour', 'jam', 'buka', 'open', 'location', 'alamat', 'lokasi', 'visit', 'kunjung', 'horaire'])) key = 'visit';
@@ -56,6 +80,8 @@ export function groundedReply(text, lang = 'EN', currency = 'IDR') {
   return {
     text: (id ? r.id : r.en)((eur) => formatPrice(eur, currency)),
     recommendedIds: r.ids,
+    action,
+    choices: defaultChoicesForAction(action, lang),
     provider: 'grounded'
   };
 }
@@ -116,7 +142,11 @@ async function readConciergeStream(res, onToken) {
     const recommendedIds = Array.isArray(parsed?.recommendedIds)
       ? parsed.recommendedIds.filter((id) => MENU_DATA.some((dish) => dish.id === id)).slice(0, 3)
       : [];
-    return { text, recommendedIds, provider: 'live' };
+    const action = parsed?.action === 'checkout' || parsed?.action === 'open_cart' ? parsed.action : null;
+    const choices = Array.isArray(parsed?.choices)
+      ? parsed.choices.filter((c) => typeof c === 'string' && c.trim()).slice(0, 3)
+      : [];
+    return { text, recommendedIds, action, choices, provider: 'live' };
   } catch {
     return { text: content, recommendedIds: [], provider: 'live' };
   }
@@ -154,6 +184,9 @@ export async function askConcierge({ messages, lang = 'EN', currency = 'IDR', si
     throw new Error(detail || `The concierge service answered with status ${res.status}.`);
   }
 
+  const lastUserText = [...messages].reverse().find((m) => m.role === 'user')?.content || '';
+  const inferredAction = detectCheckoutAction(lastUserText);
+
   const contentType = String(res.headers.get('content-type') || '');
   if (!res.body || contentType.includes('application/json')) {
     const data = await res.json();
@@ -163,12 +196,18 @@ export async function askConcierge({ messages, lang = 'EN', currency = 'IDR', si
     const recommendedIds = Array.isArray(data.recommendedIds)
       ? [...new Set(data.recommendedIds.filter((id) => MENU_DATA.some((dish) => dish.id === id)))].slice(0, 3)
       : [];
-    return { text: data.text.trim(), recommendedIds, provider: 'live' };
+    const action = data.action || inferredAction;
+    const choices = Array.isArray(data.choices) && data.choices.length
+      ? data.choices.filter((c) => typeof c === 'string' && c.trim()).slice(0, 3)
+      : defaultChoicesForAction(action, lang);
+    return { text: data.text.trim(), recommendedIds, action, choices, provider: 'live' };
   }
 
   const result = await readConciergeStream(res, onToken);
   const recommendedIds = Array.isArray(result.recommendedIds)
     ? [...new Set(result.recommendedIds)].slice(0, 3)
     : [];
-  return { ...result, recommendedIds };
+  const action = result.action || inferredAction;
+  const choices = result.choices?.length ? result.choices : defaultChoicesForAction(action, lang);
+  return { ...result, recommendedIds, action, choices };
 }

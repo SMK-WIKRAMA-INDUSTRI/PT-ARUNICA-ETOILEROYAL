@@ -227,9 +227,21 @@ export default function App() {
           const next = [...prev];
           const last = next[next.length - 1];
           if (last?.role === 'assistant') {
-            next[next.length - 1] = { ...last, content: r.text, recommendedIds: r.recommendedIds };
+            next[next.length - 1] = {
+              ...last,
+              content: r.text,
+              recommendedIds: r.recommendedIds,
+              action: r.action || null,
+              choices: r.choices || [],
+            };
           } else {
-            next.push({ role: 'assistant', content: r.text, recommendedIds: r.recommendedIds });
+            next.push({
+              role: 'assistant',
+              content: r.text,
+              recommendedIds: r.recommendedIds,
+              action: r.action || null,
+              choices: r.choices || [],
+            });
           }
           return next;
         });
@@ -483,6 +495,7 @@ export default function App() {
         typing={typing}
         error={chatError}
         providerLabel={providerLabel}
+        cartCount={cartCount}
         onSend={sendPrompt}
         onAppendMessage={(role, content) => {
           setMessages((prev) => [...prev, { role, content }]);
@@ -492,6 +505,9 @@ export default function App() {
         onUpdateAssistantMessage={updateAssistantMessage}
         onPickDish={setModalDish}
         onAddDish={reserveWith}
+        onAddToCart={addToCart}
+        onOpenCart={() => { setChatOpen(false); openCart(); }}
+        onOpenCheckout={() => { setChatOpen(false); setCheckoutOpen(true); }}
       />
 
       {toast && (

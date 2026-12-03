@@ -1,7 +1,7 @@
 import { useCatalog } from '../../lib/catalog.jsx';
 import FoodRecommendation from './FoodRecommendation.jsx';
 
-export default function RecommendationGallery({ recommendedIds, lang, currency, onPickDish, onAddDish }) {
+export default function RecommendationGallery({ recommendedIds, lang, currency, onPickDish, onAddDish, onAddToCart }) {
   const { products, localizeDish } = useCatalog();
   if (!recommendedIds?.length) return null;
 
@@ -21,6 +21,7 @@ export default function RecommendationGallery({ recommendedIds, lang, currency, 
           index={index}
           onPickDish={onPickDish}
           onAddDish={onAddDish}
+          onAddToCart={onAddToCart}
         />
       ))}
     </div>

@@ -114,8 +114,8 @@ function buildSystemPrompt(lang, currency, catalog = DEFAULT_CATALOG) {
     'Only recommend items and facts from the menu below. Never invent availability, ingredients, allergens or guarantees.',
     'Reservation requests are not confirmed until the restaurant replies. Ask at most one short follow-up when preferences are unclear.',
     id
-      ? 'Balas dengan objek JSON yang valid, persis: {"text":"jawaban Anda di sini","recommendedIds":["id1","id2"]}. Gunakan maksimal tiga ID menu yang persis dari daftar di bawah. Jangan sertakan teks di luar JSON.'
-      : 'Reply with a valid JSON object, exactly: {"text":"your answer here","recommendedIds":["id1","id2"]}. Use at most three exact menu IDs from the list below. Do not include text outside the JSON.',
+      ? 'Balas dengan objek JSON yang valid, persis: {"text":"jawaban Anda di sini","recommendedIds":["id1","id2"],"action":null,"choices":["pilihan 1","pilihan 2"]}. Gunakan maksimal tiga ID menu yang persis dari daftar di bawah. Jika user meminta checkout/bayar set action ke "checkout" (atau "open_cart" untuk melihat keranjang) dan berikan maksimal 3 pilihan aksi singkat di choices. Jangan sertakan teks di luar JSON.'
+      : 'Reply with a valid JSON object, exactly: {"text":"your answer here","recommendedIds":["id1","id2"],"action":null,"choices":["choice 1","choice 2"]}. Use at most three exact menu IDs from the list below. If the user asks to checkout/pay set action to "checkout" (or "open_cart" to view cart) and provide up to 3 short next-step options in choices. Do not include text outside the JSON.',
     `Restaurant: ${restaurant.name}, ${restaurant.address}.`,
     `Hours: ${hours}.`,
     `Menu:\n${menu}`
@@ -131,9 +131,13 @@ function parseReply(rawContent, catalog = DEFAULT_CATALOG) {
     const recommendedIds = Array.isArray(parsed?.recommendedIds)
       ? [...new Set(parsed.recommendedIds.filter((id) => validIds.has(id)))].slice(0, 3)
       : [];
-    return { text: textReply, recommendedIds };
+    const action = parsed?.action === 'checkout' || parsed?.action === 'open_cart' ? parsed.action : null;
+    const choices = Array.isArray(parsed?.choices)
+      ? parsed.choices.filter((c) => typeof c === 'string' && c.trim()).slice(0, 3)
+      : [];
+    return { text: textReply, recommendedIds, action, choices };
   } catch {
-    return { text: cleaned, recommendedIds: [] };
+    return { text: cleaned, recommendedIds: [], action: null, choices: [] };
   }
 }
 

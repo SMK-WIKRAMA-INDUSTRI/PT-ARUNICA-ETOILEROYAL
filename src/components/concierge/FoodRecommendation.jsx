@@ -1,8 +1,8 @@
 import { useI18n } from '../../i18n.jsx';
 import { imageFallbackUrl, imageFor } from '../../foodImages.js';
 
-export default function FoodRecommendation({ dish, index, onPickDish, onAddDish }) {
-  const { t, fmt } = useI18n();
+export default function FoodRecommendation({ dish, index, onPickDish, onAddDish, onAddToCart }) {
+  const { t, fmt, lang } = useI18n();
 
   return (
     <article className="recommendation-card">
@@ -30,6 +30,11 @@ export default function FoodRecommendation({ dish, index, onPickDish, onAddDish 
         <button type="button" className="concierge-action-btn" onClick={() => onPickDish(dish)}>
           {t('explore')}
         </button>
+        {onAddToCart && (
+          <button type="button" className="concierge-action-btn" onClick={() => onAddToCart(dish)}>
+            {lang === 'ID' ? '+ Keranjang' : '+ Cart'}
+          </button>
+        )}
         <button type="button" className="concierge-action-btn concierge-action-primary" onClick={() => onAddDish(dish)}>
           {t('addToReservation')}
         </button>
