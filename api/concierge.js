@@ -1,7 +1,92 @@
-import { localizeHours, localizeMenu, localizeRestaurant, MENU_DATA } from '../src/data.js';
+import { localizeHours, localizeMenu, localizeRestaurant, MENU_DATA, RESTAURANT } from '../src/data.js';
 import { formatPrice } from '../src/currency.js';
 
 const DEFAULT_BASE_URL = 'https://api.deepseek.com/v1/chat/completions';
+const CATALOG_TTL_MS = 30_000;
+const DEFAULT_CATALOG = { profile: RESTAURANT, categories: null, products: MENU_DATA };
+let catalogCache = { at: 0, data: DEFAULT_CATALOG };
+
+const text = (value) => (value == null ? '' : String(value));
+const list = (value) => (Array.isArray(value) ? value.filter(Boolean) : []);
+const bool = (value) => value === true || value === 'true' || value === 1;
+
+function normalizeServerRow(row) {
+  return {
+    id: text(row.id),
+    category: row.category_id || row.category,
+    name: text(row.name || row.id),
+    price: Number(row.price) || 0,
+    dishType: text(row.dish_type || row.dishType),
+    weight: text(row.weight),
+    recommendedTemp: text(row.recommended_temp || row.recommendedTemp),
+    provenance: text(row.provenance),
+    provenanceId: text(row.provenance_id || row.provenanceId),
+    description: text(row.description),
+    descriptionId: text(row.description_id || row.descriptionId),
+    ingredients: list(row.ingredients),
+    ingredientsId: list(row.ingredients_id || row.ingredientsId),
+    flavorProfile: text(row.flavor_profile || row.flavorProfile),
+    flavorProfileId: text(row.flavor_profile_id || row.flavorProfileId),
+    pairing: text(row.pairing),
+    pairingId: text(row.pairing_id || row.pairingId),
+    allergens: text(row.allergens),
+    allergensId: text(row.allergens_id || row.allergensId),
+    chefRecommended: bool(row.chef_recommended || row.chefRecommended),
+    glutenFree: bool(row.gluten_free || row.glutenFree),
+  };
+}
+
+function normalizeServerProfile(row) {
+  return {
+    ...RESTAURANT,
+    ...row,
+    tagline: text(row.tagline || RESTAURANT.tagline),
+    taglineId: text(row.tagline_id || row.taglineId || RESTAURANT.taglineId),
+    dressCode: text(row.dress_code || row.dressCode || RESTAURANT.dressCode),
+    dressCodeId: text(row.dress_code_id || row.dressCodeId || RESTAURANT.dressCodeId),
+  };
+}
+
+async function supabaseSelect(baseUrl, key, table, query) {
+  const response = await fetch(`${baseUrl}/rest/v1/${table}?${query}`, {
+    headers: {
+      apikey: key,
+      Authorization: `Bearer ${key}`,
+      Accept: 'application/json',
+    },
+  });
+  if (!response.ok) throw new Error(`${table}: ${response.status}`);
+  return response.json();
+}
+
+async function refreshCatalog() {
+  const supabaseUrl = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim().replace(/\/+$/, '');
+  const supabaseKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY || '').trim();
+  if (!supabaseUrl || !supabaseKey) return DEFAULT_CATALOG;
+  if (Date.now() - catalogCache.at < CATALOG_TTL_MS) return catalogCache.data;
+  try {
+    const [profileRows, categoryRows, productRows] = await Promise.all([
+      supabaseSelect(supabaseUrl, supabaseKey, 'restaurant_profile', 'id=eq.main&select=*'),
+      supabaseSelect(supabaseUrl, supabaseKey, 'categories', 'active=eq.true&select=*&order=sort_order.asc'),
+      supabaseSelect(supabaseUrl, supabaseKey, 'products', 'active=eq.true&select=*&order=sort_order.asc'),
+    ]);
+    catalogCache = {
+      at: Date.now(),
+      data: {
+        profile: profileRows[0] ? normalizeServerProfile(profileRows[0]) : RESTAURANT,
+        categories: Array.isArray(categoryRows) && categoryRows.length
+          ? categoryRows.map((row) => ({ id: row.id, name: text(row.name), nameId: text(row.name_id || row.nameId) }))
+          : null,
+        products: Array.isArray(productRows) && productRows.length
+          ? productRows.map(normalizeServerRow)
+          : MENU_DATA,
+      },
+    };
+  } catch {
+    catalogCache = { at: Date.now(), data: DEFAULT_CATALOG };
+  }
+  return catalogCache.data;
+}
 
 function normalizeCompletionsUrl(raw) {
   const value = (raw || DEFAULT_BASE_URL).trim().replace(/\/+$/, '');
@@ -10,14 +95,14 @@ function normalizeCompletionsUrl(raw) {
   return `${value}/chat/completions`;
 }
 
-function buildSystemPrompt(lang, currency) {
+function buildSystemPrompt(lang, currency, catalog = DEFAULT_CATALOG) {
   const id = lang === 'ID';
-  const menu = localizeMenu(lang, currency).map((dish) => (
+  const menu = localizeMenu(lang, currency, catalog.products, catalog.categories).map((dish) => (
     `${dish.id}: ${dish.name}, ${formatPrice(dish.price, currency)}, ${dish.weight}; ${dish.flavorProfile}; ${dish.recommendedTemp}; pairing: ${dish.pairing}; allergens: ${dish.allergens}.`
   )).join('\n');
   const hours = localizeHours(lang).map(([day, time]) => `${day}: ${time}`).join('; ');
-  const restaurant = localizeRestaurant(lang);
-  const example = formatPrice(MENU_DATA[0]?.price || 95, currency);
+  const restaurant = localizeRestaurant(lang, catalog.profile);
+  const example = formatPrice(catalog.products[0]?.price || 95, currency);
 
   return [
     id
@@ -37,16 +122,16 @@ function buildSystemPrompt(lang, currency) {
   ].join('\n');
 }
 
-function parseReply(rawContent) {
-  const validIds = new Set(MENU_DATA.map((dish) => dish.id));
+function parseReply(rawContent, catalog = DEFAULT_CATALOG) {
+  const validIds = new Set(catalog.products.map((dish) => dish.id));
   const cleaned = String(rawContent || '').trim().replace(/^```(?:json)?\s*|\s*```$/g, '');
   try {
     const parsed = JSON.parse(cleaned);
-    const text = typeof parsed?.text === 'string' && parsed.text.trim() ? parsed.text.trim() : cleaned;
+    const textReply = typeof parsed?.text === 'string' && parsed.text.trim() ? parsed.text.trim() : cleaned;
     const recommendedIds = Array.isArray(parsed?.recommendedIds)
       ? [...new Set(parsed.recommendedIds.filter((id) => validIds.has(id)))].slice(0, 3)
       : [];
-    return { text, recommendedIds };
+    return { text: textReply, recommendedIds };
   } catch {
     return { text: cleaned, recommendedIds: [] };
   }
@@ -87,6 +172,7 @@ export default async function handler(req, res) {
     return;
   }
 
+  const catalog = await refreshCatalog();
   const completionsUrl = normalizeCompletionsUrl(process.env.DEEPSEEK_BASE_URL);
   const model = (process.env.DEEPSEEK_MODEL || 'deepseek-chat').trim();
 
@@ -104,7 +190,7 @@ export default async function handler(req, res) {
         max_tokens: 320,
         response_format: { type: 'json_object' },
         messages: [
-          { role: 'system', content: buildSystemPrompt(lang, currency) },
+          { role: 'system', content: buildSystemPrompt(lang, currency, catalog) },
           ...usable
         ]
       })
@@ -126,7 +212,7 @@ export default async function handler(req, res) {
       return;
     }
 
-    res.status(200).json(parseReply(content));
+    res.status(200).json(parseReply(content, catalog));
   } catch (error) {
     res.status(502).json({ error: error?.message || 'Unexpected concierge proxy error.' });
   }
