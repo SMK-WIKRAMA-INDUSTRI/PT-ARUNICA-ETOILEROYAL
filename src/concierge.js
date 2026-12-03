@@ -3,8 +3,9 @@ import { MENU_DATA, RESTAURANT, localizeHours, localizeRestaurant } from './data
 
 // Optional live replies. Point this at YOUR server proxy (see README / .env.example).
 // A provider key must never be shipped to the browser.
-const PROXY_URL = (import.meta.env.VITE_CONCIERGE_PROXY_URL || '').trim();
-export const isLive = /^https?:\/\//i.test(PROXY_URL);
+const rawProxy = (import.meta.env.VITE_CONCIERGE_PROXY_URL || '').trim();
+const PROXY_URL = rawProxy || (import.meta.env.PROD ? '/api/concierge' : '');
+export const isLive = /^(https?:\/\/|\/)/i.test(PROXY_URL);
 
 const REPLIES = {
   diet: {
