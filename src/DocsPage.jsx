@@ -1,4 +1,6 @@
+import { useEffect } from 'react';
 import { useI18n } from './i18n.jsx';
+import { logUserActivity } from './lib/activityLog.js';
 import { navigate } from './lib/router.js';
 
 const TECH_STACK = [
@@ -100,6 +102,10 @@ const FILE_MAP = [
 export default function DocsPage() {
   const { lang, setLang, isId } = useI18n();
   const L = isId ? 'id' : 'en';
+
+  useEffect(() => {
+    logUserActivity({ type: 'docs_view', action: 'Membuka halaman dokumentasi proyek (/docs)' });
+  }, []);
 
   return (
     <div className="docs-page">

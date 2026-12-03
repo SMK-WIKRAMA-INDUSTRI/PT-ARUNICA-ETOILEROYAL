@@ -7,6 +7,7 @@ import { useCatalog } from '../lib/catalog.jsx';
 import { fetchAdminBookings, fetchAdminOrders, readLocalBookings, readLocalOrders } from '../lib/orders.js';
 import { navigate } from '../lib/router.js';
 import { isSupabaseConfigured, supabase } from '../lib/supabase.js';
+import { clearLocalActivityLogs, loadActivityLogs } from '../lib/activityLog.js';
 
 const STATUS_LABEL = {
   pending: 'Pending', paid: 'Paid', 'demo-paid': 'Demo paid', failed: 'Failed',
@@ -51,6 +52,9 @@ export default function AdminApp() {
   const [section, setSection] = useState('overview');
   const [orders, setOrders] = useState([]);
   const [bookings, setBookings] = useState([]);
+  const [activities, setActivities] = useState([]);
+  const [activityFilter, setActivityFilter] = useState('all');
+  const [activitySearch, setActivitySearch] = useState('');
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState('');
   const toastTimer = useRef(null);
@@ -71,9 +75,10 @@ export default function AdminApp() {
 
   const load = useCallback(() => {
     setLoading(true);
-    Promise.allSettled([fetchAdminOrders(), fetchAdminBookings()]).then(([remoteOrders, remoteBookings]) => {
+    Promise.allSettled([fetchAdminOrders(), fetchAdminBookings(), loadActivityLogs(120)]).then(([remoteOrders, remoteBookings, logs]) => {
       setOrders(mergeLocal(remoteOrders.status === 'fulfilled' ? remoteOrders.value : [], readLocalOrders(), 'orderRef'));
       setBookings(mergeLocal(remoteBookings.status === 'fulfilled' ? remoteBookings.value : [], readLocalBookings(), 'bookingRef'));
+      setActivities(logs.status === 'fulfilled' ? logs.value : []);
       setLoading(false);
     });
   }, []);
@@ -83,10 +88,13 @@ export default function AdminApp() {
     load();
 
     const onBookingsUpdated = () => load();
+    const onActivitiesUpdated = () => loadActivityLogs(120).then(setActivities);
     const onStorage = (event) => {
       if (event.key === 'etoile.bookings' || event.key === 'etoile.orders') load();
+      if (event.key === 'etoile.activities') onActivitiesUpdated();
     };
     window.addEventListener('etoile:bookings-updated', onBookingsUpdated);
+    window.addEventListener('etoile:activities-updated', onActivitiesUpdated);
     window.addEventListener('storage', onStorage);
 
     let channel = null;
@@ -99,6 +107,7 @@ export default function AdminApp() {
 
     return () => {
       window.removeEventListener('etoile:bookings-updated', onBookingsUpdated);
+      window.removeEventListener('etoile:activities-updated', onActivitiesUpdated);
       window.removeEventListener('storage', onStorage);
       if (channel && supabase) supabase.removeChannel(channel);
     };
@@ -112,6 +121,7 @@ export default function AdminApp() {
     { id: 'overview', label: t('dashboard'), icon: '▦' },
     { id: 'orders', label: t('ordersTab'), icon: '▤' },
     { id: 'bookings', label: t('bookingsTab'), icon: '◫' },
+    { id: 'activity', label: lang === 'ID' ? 'Aktivitas User' : 'User Activity', icon: '◉' },
     { id: 'categories', label: t('categories'), icon: '◈' },
     { id: 'products', label: t('products'), icon: '◇' },
     { id: 'settings', label: t('profileSettings'), icon: '⚙' }
@@ -315,6 +325,28 @@ export default function AdminApp() {
                   {renderBookings(3)}
                 </section>
               </div>
+              <section className="admin-card">
+                <div className="admin-card-head">
+                  <h2>{lang === 'ID' ? 'Aktivitas User Terbaru' : 'Recent User Activity'}</h2>
+                  <button type="button" className="link-button" onClick={() => setSection('activity')}>{t('viewAll')} →</button>
+                </div>
+                {activities.length ? (
+                  <div className="admin-table">
+                    {activities.slice(0, 5).map((item) => (
+                      <div className="admin-table-row" key={item.id}>
+                        <div>
+                          <b>{item.action}</b>
+                          <span className="meta">{item.userEmail || 'Guest'} · {item.detail || item.path}</span>
+                        </div>
+                        <span className="status-badge">{item.type}</span>
+                        <span className="meta">{new Date(item.createdAt).toLocaleString()}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="meta">{lang === 'ID' ? 'Belum ada aktivitas tercatat.' : 'No user activity recorded yet.'}</p>
+                )}
+              </section>
               <div className="admin-card">
                 <h2>{t('quickActions')}</h2>
                 <div className="actions">
@@ -339,6 +371,70 @@ export default function AdminApp() {
               {renderBookings()}
             </section>
           )}
+
+          {section === 'activity' && (() => {
+            const q = activitySearch.trim().toLowerCase();
+            const filtered = activities.filter((item) => {
+              if (activityFilter !== 'all' && item.type !== activityFilter) return false;
+              if (!q) return true;
+              return `${item.action} ${item.detail} ${item.userEmail} ${item.type}`.toLowerCase().includes(q);
+            });
+            const filterTypes = ['all', 'chat', 'voice_call', 'cart', 'checkout', 'auth', 'docs_view'];
+            return (
+              <section className="admin-card">
+                <div className="admin-card-head">
+                  <h1 className="h2">{lang === 'ID' ? 'Log Aktivitas User' : 'User Activity Log'}</h1>
+                  <div className="actions">
+                    <button type="button" className="btn btn-quiet btn-sm" onClick={load}>{t('refresh')}</button>
+                    <button
+                      type="button"
+                      className="btn btn-quiet btn-sm"
+                      onClick={() => { clearLocalActivityLogs(); load(); }}
+                    >
+                      {lang === 'ID' ? 'Bersihkan Log Lokal' : 'Clear Local Log'}
+                    </button>
+                  </div>
+                </div>
+                <div className="actions" style={{ marginBottom: '1rem', flexWrap: 'wrap' }}>
+                  {filterTypes.map((ft) => (
+                    <button
+                      key={ft}
+                      type="button"
+                      className={`chip ${activityFilter === ft ? 'is-active' : ''}`}
+                      onClick={() => setActivityFilter(ft)}
+                    >
+                      {ft === 'all' ? (lang === 'ID' ? 'Semua' : 'All') : ft}
+                    </button>
+                  ))}
+                  <input
+                    type="search"
+                    value={activitySearch}
+                    onChange={(e) => setActivitySearch(e.target.value)}
+                    placeholder={lang === 'ID' ? 'Cari user / aktivitas…' : 'Search user / activity…'}
+                    style={{ maxWidth: '240px' }}
+                  />
+                </div>
+                {filtered.length ? (
+                  <div className="admin-table">
+                    {filtered.map((item) => (
+                      <div className="admin-table-row" key={item.id}>
+                        <div>
+                          <b>{item.action}</b>
+                          <span className="meta">
+                            {item.userEmail || 'Guest'} · {item.path || '/'} {item.detail ? `· ${item.detail}` : ''}
+                          </span>
+                        </div>
+                        <span className="status-badge">{item.type}</span>
+                        <span className="meta">{new Date(item.createdAt).toLocaleString()}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="meta">{lang === 'ID' ? 'Tidak ada aktivitas yang cocok.' : 'No matching activity found.'}</p>
+                )}
+              </section>
+            );
+          })()}
 
           {section === 'categories' && (
             <div className="admin-split">

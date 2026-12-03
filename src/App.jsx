@@ -3,6 +3,7 @@ import { localizeFaq, localizeHours } from './data.js';
 import { getServiceStatus } from './hours.js';
 import { askConcierge, groundedReply, isLive } from './concierge.js';
 import { ensureChatSession, loadChatMessages, saveChatMessage } from './lib/chatStore.js';
+import { logUserActivity } from './lib/activityLog.js';
 import { isSupabaseConfigured } from './lib/supabase.js';
 import { useAuth } from './lib/auth.jsx';
 import { useCart } from './lib/cart.jsx';
@@ -177,9 +178,11 @@ export default function App() {
   const addToCart = (dish) => {
     addItem(dish);
     showToast(`${dish.name} ${t('addedToCart')}`);
+    logUserActivity({ type: 'cart', action: 'Menambah hidangan ke keranjang', detail: dish.name, userEmail: user?.email });
   };
 
   const doSignOut = async () => {
+    logUserActivity({ type: 'auth', action: 'User keluar (sign out)', userEmail: user?.email });
     await signOut();
     showToast(t('continueAsGuest'));
   };
@@ -221,6 +224,7 @@ export default function App() {
       const timeout = setTimeout(() => controller.abort(), 15000);
       const sid = sessionIdRef.current;
       if (sid) saveChatMessage(sid, { role: 'user', content: clean, lang, currency });
+      logUserActivity({ type: 'chat', action: 'Mengirim pesan ke AI Concierge', detail: clean, userEmail: user?.email });
       const push = (r) => {
         setProvider(r.provider);
         setMessages((prev) => {
@@ -506,8 +510,16 @@ export default function App() {
         onPickDish={setModalDish}
         onAddDish={reserveWith}
         onAddToCart={addToCart}
-        onOpenCart={() => { setChatOpen(false); openCart(); }}
-        onOpenCheckout={() => { setChatOpen(false); setCheckoutOpen(true); }}
+        onOpenCart={() => {
+          setChatOpen(false);
+          openCart();
+          logUserActivity({ type: 'cart', action: 'Membuka keranjang dari Concierge', userEmail: user?.email });
+        }}
+        onOpenCheckout={() => {
+          setChatOpen(false);
+          setCheckoutOpen(true);
+          logUserActivity({ type: 'checkout', action: 'Membuka Checkout dari Concierge', detail: `${cartCount} item`, userEmail: user?.email });
+        }}
       />
 
       {toast && (

@@ -31,6 +31,7 @@ const STILL_CHECKING_DELAY_MS = 6000;
 const DEEPGRAM_SPEAK_URL = 'https://api.deepgram.com/v2/speak?model=flux-fitri-id&encoding=mp3';
 const MAX_CALL_SECONDS = 300;
 import { useI18n } from './i18n.jsx';
+import { logUserActivity } from './lib/activityLog.js';
 import { askConcierge } from './concierge.js';
 import { useDialog } from './hooks.js';
 import ChatHeader from './components/concierge/ChatHeader.jsx';
@@ -359,6 +360,7 @@ export default function Concierge({
     if (callStatusRef.current === 'off') return clean;
     const audio = new Audio(audioUrl);
     setCallState('speaking');
+    logUserActivity({ type: 'voice_call', action: 'Memulai panggilan suara dengan AI Sommelier' });
     await playAudio(audio, clean, onStart, onSubtitle);
     return clean;
   };
@@ -511,6 +513,7 @@ export default function Concierge({
     c.durationTimer = setInterval(() => setCallDuration((d) => d + 1), 1000);
     c.timer = setTimeout(() => endCall(), MAX_CALL_SECONDS * 1000);
     setCallState('speaking');
+    logUserActivity({ type: 'voice_call', action: 'Memulai panggilan suara dengan AI Sommelier' });
     // greeting
     const greeting = buildGreeting();
     await agentSays(
