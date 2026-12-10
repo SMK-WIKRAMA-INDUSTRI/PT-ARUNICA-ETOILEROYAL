@@ -1528,3 +1528,228 @@ img[src=''] { visibility: hidden; }
 .chat-choice-btn {
   font-size: 0.82rem;
 }
+
+/* ── Gemini-style Animated Phone Call Orb & Controls ──────────────────────── */
+.call-stage {
+  padding: 18px 24px 20px;
+  background: radial-gradient(circle at 50% 25%, rgba(79, 140, 255, 0.14), rgba(168, 85, 247, 0.08) 45%, var(--c-surface-alt) 85%);
+  border-bottom: 1px solid var(--c-border);
+}
+
+.call-stage-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+}
+
+.call-stage-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.82rem;
+  color: var(--c-text-secondary);
+}
+
+.call-stage-name {
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.call-stage-timer {
+  font-variant-numeric: tabular-nums;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--c-border);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.call-orb-wrap {
+  position: relative;
+  width: 112px;
+  height: 112px;
+  display: grid;
+  place-items: center;
+  margin: 4px 0;
+}
+
+.call-orb-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1.5px solid rgba(96, 165, 250, 0.45);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.call-orb {
+  position: relative;
+  width: 82px;
+  height: 82px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: radial-gradient(circle at 30% 30%, #93c5fd, #6366f1 52%, #a855f7 92%);
+  box-shadow: 0 0 28px rgba(99, 102, 241, 0.45), inset 0 0 18px rgba(255, 255, 255, 0.35);
+  transition: transform 0.35s ease, box-shadow 0.35s ease;
+}
+
+.call-orb-core {
+  position: absolute;
+  inset: -25%;
+  background: conic-gradient(from 0deg, rgba(56, 189, 248, 0.7), rgba(168, 85, 247, 0.8), rgba(212, 175, 55, 0.55), rgba(56, 189, 248, 0.7));
+  filter: blur(10px);
+  animation: geminiOrbSpin 5s linear infinite;
+}
+
+.call-wave {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+}
+
+.call-wave i {
+  display: block;
+  width: 4px;
+  height: 10px;
+  border-radius: 999px;
+  background: #ffffff;
+  opacity: 0.92;
+  transition: height 0.2s ease;
+}
+
+.call-orb-wrap.is-connecting .call-orb {
+  animation: geminiOrbBreathe 2s ease-in-out infinite;
+}
+
+.call-orb-wrap.is-listening .call-orb-ring-1 {
+  animation: geminiRingPulse 2.2s ease-out infinite;
+}
+
+.call-orb-wrap.is-listening .call-wave i {
+  animation: geminiWaveIdle 1.5s ease-in-out infinite;
+}
+.call-orb-wrap.is-listening .call-wave i:nth-child(2) { animation-delay: 0.15s; }
+.call-orb-wrap.is-listening .call-wave i:nth-child(3) { animation-delay: 0.3s; }
+.call-orb-wrap.is-listening .call-wave i:nth-child(4) { animation-delay: 0.45s; }
+.call-orb-wrap.is-listening .call-wave i:nth-child(5) { animation-delay: 0.6s; }
+
+.call-orb-wrap.is-thinking .call-orb-core {
+  animation: geminiOrbSpin 1.4s linear infinite;
+}
+.call-orb-wrap.is-thinking .call-orb {
+  transform: scale(0.96);
+  box-shadow: 0 0 34px rgba(168, 85, 247, 0.65), inset 0 0 18px rgba(255, 255, 255, 0.4);
+}
+.call-orb-wrap.is-thinking .call-wave i {
+  animation: geminiWaveThink 0.9s ease-in-out infinite;
+}
+.call-orb-wrap.is-thinking .call-wave i:nth-child(2) { animation-delay: 0.12s; }
+.call-orb-wrap.is-thinking .call-wave i:nth-child(3) { animation-delay: 0.24s; }
+.call-orb-wrap.is-thinking .call-wave i:nth-child(4) { animation-delay: 0.36s; }
+.call-orb-wrap.is-thinking .call-wave i:nth-child(5) { animation-delay: 0.48s; }
+
+.call-orb-wrap.is-speaking .call-orb {
+  animation: geminiOrbSpeak 1.1s ease-in-out infinite;
+  box-shadow: 0 0 42px rgba(96, 165, 250, 0.72), 0 0 18px rgba(168, 85, 247, 0.55);
+}
+.call-orb-wrap.is-speaking .call-orb-ring-1 {
+  animation: geminiRingPulse 1.5s ease-out infinite;
+}
+.call-orb-wrap.is-speaking .call-orb-ring-2 {
+  animation: geminiRingPulse 1.5s ease-out 0.65s infinite;
+}
+.call-orb-wrap.is-speaking .call-wave i {
+  animation: geminiWaveSpeak 0.65s ease-in-out infinite;
+}
+.call-orb-wrap.is-speaking .call-wave i:nth-child(1) { animation-delay: 0s; }
+.call-orb-wrap.is-speaking .call-wave i:nth-child(2) { animation-delay: 0.12s; }
+.call-orb-wrap.is-speaking .call-wave i:nth-child(3) { animation-delay: 0.24s; }
+.call-orb-wrap.is-speaking .call-wave i:nth-child(4) { animation-delay: 0.1s; }
+.call-orb-wrap.is-speaking .call-wave i:nth-child(5) { animation-delay: 0.28s; }
+
+.call-stage .call-status-text {
+  width: 100%;
+  display: grid;
+  gap: 6px;
+}
+
+.call-subtitle {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.45;
+  color: var(--c-text-secondary);
+  min-height: 1.4em;
+}
+
+.call-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-top: 2px;
+}
+
+.call-hangup-btn {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  border: none;
+  display: inline-grid;
+  place-items: center;
+  background: #dc2626;
+  color: #ffffff;
+  cursor: pointer;
+  box-shadow: 0 8px 22px rgba(220, 38, 38, 0.38);
+  transition: transform 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.call-hangup-btn:hover {
+  background: #b91c1c;
+  transform: scale(1.06);
+  box-shadow: 0 10px 26px rgba(220, 38, 38, 0.5);
+}
+
+.call-hangup-btn:active {
+  transform: scale(0.96);
+}
+
+@keyframes geminiOrbSpin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes geminiOrbBreathe {
+  0%, 100% { transform: scale(0.95); }
+  50% { transform: scale(1.04); }
+}
+
+@keyframes geminiOrbSpeak {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.08); }
+}
+
+@keyframes geminiRingPulse {
+  0% { transform: scale(0.76); opacity: 0.75; }
+  100% { transform: scale(1.38); opacity: 0; }
+}
+
+@keyframes geminiWaveIdle {
+  0%, 100% { height: 8px; }
+  50% { height: 15px; }
+}
+
+@keyframes geminiWaveThink {
+  0%, 100% { height: 7px; opacity: 0.55; }
+  50% { height: 18px; opacity: 1; }
+}
+
+@keyframes geminiWaveSpeak {
+  0%, 100% { height: 8px; }
+  50% { height: 26px; }
+}

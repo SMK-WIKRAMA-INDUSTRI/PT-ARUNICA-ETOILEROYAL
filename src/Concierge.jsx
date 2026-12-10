@@ -554,15 +554,54 @@ export default function Concierge({
       />
 
       {callStatus !== 'off' && (
-        <div className="call-bar" role="status" aria-live="polite">
-          <div className="concierge-composer-inner call-bar-inner">
-            <div className="call-status-text">
-              <strong>{callStatus === 'connecting' ? 'Menghubungkan…' : callStatus === 'listening' ? 'Mendengarkan…' : callStatus === 'thinking' ? 'Berpikir…' : 'Berbicara…'}</strong>
-              <span>{callTranscript || (callStatus === 'listening' ? 'Silakan bicara.' : '')}</span>
+        <div className={`call-bar call-stage is-${callStatus}`} role="status" aria-live="polite">
+          <div className="concierge-composer-inner call-stage-inner">
+            <div className="call-stage-head">
+              <span className="call-stage-name">ÉTOILE AI Sommelier</span>
+              <span className="call-stage-timer">
+                {Math.floor(callDuration / 60)}:{String(callDuration % 60).padStart(2, '0')}
+              </span>
             </div>
-            <div className="call-meta">
-              <span>{Math.floor(callDuration / 60)}:{String(callDuration % 60).padStart(2, '0')}</span>
-              <button type="button" className="concierge-action-btn concierge-action-primary" onClick={() => endCall()}>Akhiri panggilan</button>
+
+            <div className={`call-orb-wrap is-${callStatus}`} aria-hidden="true">
+              <span className="call-orb-ring call-orb-ring-1" />
+              <span className="call-orb-ring call-orb-ring-2" />
+              <div className="call-orb">
+                <div className="call-orb-core" />
+                <div className="call-wave">
+                  <i /><i /><i /><i /><i />
+                </div>
+              </div>
+            </div>
+
+            <div className="call-status-text">
+              <strong>
+                {callStatus === 'connecting'
+                  ? (lang === 'ID' ? 'Menghubungkan…' : 'Connecting…')
+                  : callStatus === 'listening'
+                    ? (lang === 'ID' ? 'Mendengarkan…' : 'Listening…')
+                    : callStatus === 'thinking'
+                      ? (lang === 'ID' ? 'Berpikir…' : 'Thinking…')
+                      : (lang === 'ID' ? 'Berbicara…' : 'Speaking…')}
+              </strong>
+              <p className="call-subtitle">
+                {callTranscript || (callStatus === 'listening' ? (lang === 'ID' ? 'Silakan bicara…' : 'Speak now…') : '')}
+              </p>
+            </div>
+
+            <div className="call-controls">
+              <button
+                type="button"
+                className="call-hangup-btn"
+                onClick={() => endCall()}
+                aria-label={lang === 'ID' ? 'Akhiri panggilan' : 'End call'}
+                title={lang === 'ID' ? 'Akhiri panggilan' : 'End call'}
+              >
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91" />
+                  <line x1="23" y1="1" x2="1" y2="23" />
+                </svg>
+              </button>
             </div>
           </div>
           {callError && <p className="concierge-composer-inner chat-error" role="alert">{callError}</p>}
