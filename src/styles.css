@@ -154,10 +154,11 @@ section[id] { scroll-margin-top: 76px; }
 .brand-mark { display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--gold); border-radius: 50%; color: var(--gold-deep); font-size: 0.9rem; }
 .brand-name { font-size: 1.2rem; letter-spacing: 0.16em; }
 .brand-place { margin-top: 3px; font-size: 0.68rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--gold-deep); }
-.nav-desktop { display: flex; gap: 2px; }
+.nav-desktop { display: flex; gap: 2px; flex-shrink: 0; }
 .nav-desktop a, .nav-mobile a {
-  position: relative; text-decoration: none; padding: 10px 14px;
+  position: relative; text-decoration: none; padding: 10px 12px;
   font-size: 0.9rem; font-weight: 500; color: var(--muted);
+  white-space: nowrap;
   transition: color 0.2s;
 }
 .nav-desktop a::after {
@@ -167,7 +168,8 @@ section[id] { scroll-margin-top: 76px; }
 .nav-desktop a:hover, .nav-mobile a:hover { color: var(--ink); }
 .nav-desktop a:hover::after, .nav-desktop a[aria-current]::after { transform: scaleX(1); }
 .nav-desktop a[aria-current], .nav-mobile a[aria-current] { color: var(--ink); }
-.header-actions { display: flex; gap: 8px; align-items: center; }
+.header-actions { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
+.header-actions .btn { white-space: nowrap; flex-shrink: 0; }
 .lang-currency-controls { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel-soft); }
 .lc-btn { min-width: 34px; height: 28px; padding: 0 8px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font: 700 0.72rem var(--sans); letter-spacing: 0.06em; cursor: pointer; transition: background 0.2s, color 0.2s; }
 .lc-btn:hover { color: var(--ink); }
@@ -207,12 +209,34 @@ section[id] { scroll-margin-top: 76px; }
   font: 800 0.68rem var(--sans);
 }
 .count-pill { min-width: 26px; height: 26px; vertical-align: middle; }
-.account-chip { display: inline-flex; align-items: center; gap: 8px; padding: 3px 10px 3px 3px; border: 1px solid var(--line); border-radius: 999px; font-size: 0.75rem; color: var(--muted); background: var(--panel); }
-.account-avatar { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: linear-gradient(135deg, var(--gold-light), var(--gold)); color: var(--ink); font-weight: 800; }
+.account-menu { position: relative; flex-shrink: 0; }
+.account-chip { display: inline-flex; align-items: center; gap: 7px; padding: 3px 10px 3px 3px; border: 1px solid var(--line); border-radius: 999px; font-size: 0.78rem; color: var(--ink); background: var(--panel); white-space: nowrap; cursor: pointer; font-family: inherit; }
+.account-avatar { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: linear-gradient(135deg, var(--gold-light), var(--gold)); color: var(--ink); font-weight: 800; flex-shrink: 0; }
+.account-caret { font-size: 0.72rem; color: var(--muted); }
+.account-dropdown {
+  position: absolute; top: calc(100% + 8px); right: 0; min-width: 220px; z-index: 60;
+  padding: 6px; border-radius: 14px;
+  background: var(--bg); border: 1px solid var(--line);
+  box-shadow: 0 18px 42px rgba(20, 14, 8, 0.18);
+  display: grid; gap: 2px;
+}
+.account-dropdown-head {
+  padding: 8px 10px; border-bottom: 1px solid var(--line); margin-bottom: 4px;
+  display: grid; gap: 2px;
+}
+.account-dropdown-head b { font-size: 0.85rem; }
+.account-dropdown-head span { font-size: 0.75rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+.account-dropdown-item {
+  width: 100%; text-align: left; padding: 9px 10px; border: 0; border-radius: 8px;
+  background: transparent; color: var(--ink); font: 500 0.86rem var(--sans); cursor: pointer;
+  white-space: nowrap;
+}
+.account-dropdown-item:hover { background: var(--panel-soft); }
+.account-dropdown-item.is-danger { color: #dc2626; }
 .admin-link { color: var(--gold-deep) !important; border-color: rgba(184, 144, 79, 0.5) !important; }
-@media (min-width: 961px) and (max-width: 1240px) {
-  .account-chip > span:last-child { display: none; }
-  .lang-currency-controls .lc-divider ~ .lc-btn { min-width: 30px; }
+@media (max-width: 1080px) {
+  .nav-desktop, .hide-sm { display: none; }
+  .show-sm { display: inline-flex; }
 }
 
 /* ============================================================

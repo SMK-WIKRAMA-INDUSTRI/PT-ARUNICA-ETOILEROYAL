@@ -67,6 +67,8 @@ export default function App() {
   const toastTimer = useRef(null);
   const [authModal, setAuthModal] = useState({ open: false, reason: '' });
   const [accountOpen, setAccountOpen] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const accountMenuRef = useRef(null);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [tableNumber, setTableNumber] = useState(() => {
     if (typeof window === 'undefined') return '';
@@ -177,10 +179,22 @@ export default function App() {
 
   useEffect(() => {
     const onKey = (e) => {
-      if (e.key === 'Escape') setNavOpen(false);
+      if (e.key === 'Escape') {
+        setNavOpen(false);
+        setAccountMenuOpen(false);
+      }
+    };
+    const onPointerDown = (e) => {
+      if (accountMenuRef.current && !accountMenuRef.current.contains(e.target)) {
+        setAccountMenuOpen(false);
+      }
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('pointerdown', onPointerDown);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('pointerdown', onPointerDown);
+    };
   }, []);
 
   useEffect(() => {
@@ -385,21 +399,54 @@ export default function App() {
               {cartCount > 0 && <span className="cart-badge">{cartCount}</span>}
             </button>
             {user ? (
-              <>
+              <div className="account-menu hide-sm" ref={accountMenuRef}>
                 <button
                   type="button"
-                  className="account-chip hide-sm"
-                  onClick={() => setAccountOpen(true)}
+                  className="account-chip"
+                  aria-expanded={accountMenuOpen}
+                  aria-haspopup="menu"
+                  onClick={() => setAccountMenuOpen((prev) => !prev)}
                   title={`${t('signedInAs')} ${user.email}`}
                 >
                   <span className="account-avatar" aria-hidden="true">{(user.full_name || user.email || 'E').charAt(0).toUpperCase()}</span>
-                  <span>{isAdmin ? t('roleAdmin') : (lang === 'ID' ? 'Akun & Struk' : 'Account & QR')}</span>
+                  <span>{isAdmin ? t('roleAdmin') : (lang === 'ID' ? 'Akun' : 'Account')}</span>
+                  <span className="account-caret" aria-hidden="true">▾</span>
                 </button>
-                {isAdmin && (
-                  <button type="button" className="btn btn-quiet btn-sm hide-sm admin-link" onClick={() => navigate('admin')}>{t('adminBadge')}</button>
+                {accountMenuOpen && (
+                  <div className="account-dropdown" role="menu">
+                    <div className="account-dropdown-head">
+                      <b>{user.full_name || (isAdmin ? t('roleAdmin') : t('roleMember'))}</b>
+                      <span>{user.email}</span>
+                    </div>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="account-dropdown-item"
+                      onClick={() => { setAccountMenuOpen(false); setAccountOpen(true); }}
+                    >
+                      {lang === 'ID' ? 'Struk & QR Reservasi' : 'Receipts & QR'}
+                    </button>
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="account-dropdown-item"
+                        onClick={() => { setAccountMenuOpen(false); navigate('admin'); }}
+                      >
+                        {t('adminBadge')} · {t('dashboard')}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="account-dropdown-item is-danger"
+                      onClick={() => { setAccountMenuOpen(false); doSignOut(); }}
+                    >
+                      {t('signOut')}
+                    </button>
+                  </div>
                 )}
-                <button type="button" className="btn btn-quiet btn-sm hide-sm" onClick={doSignOut}>{t('signOut')}</button>
-              </>
+              </div>
             ) : (
               <button type="button" className="btn btn-quiet btn-sm hide-sm" onClick={() => openAuth()}>{t('signIn')}</button>
             )}
@@ -504,26 +551,7 @@ export default function App() {
 
         <Visit restaurant={restaurant} hours={hours} faq={faq} />
 
-        <section id="documentation" className="docs-teaser">
-          <div className="container">
-            <div className="docs-teaser-card">
-              <div className="docs-teaser-copy">
-                <p className="eyebrow">{lang === 'ID' ? 'DOKUMENTASI PROYEK' : 'PROJECT DOCUMENTATION'}</p>
-                <h2>{lang === 'ID' ? 'Arsitektur & Alur Logika Sistem' : 'Architecture & System Logic'}</h2>
-                <p className="docs-teaser-desc">
-                  {lang === 'ID'
-                    ? 'Ringkasan stack teknologi, alur AI Concierge (chat & suara), pemesanan meja, serta integrasi database Supabase dan Vercel.'
-                    : 'Overview of the tech stack, AI Concierge (chat & voice) flows, table ordering, Supabase database, and Vercel deployment.'}
-                </p>
-              </div>
-              <div className="docs-teaser-action">
-                <button type="button" className="btn btn-outline" onClick={() => navigate('docs')}>
-                  {lang === 'ID' ? 'Buka Dokumentasi →' : 'Open Documentation →'}
-                </button>
-              </div>
-            </div>
-          </div>
-        </section>
+
       </main>
 
       <footer className="site-footer">
