@@ -1,126 +1,281 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useI18n } from './i18n.jsx';
 import { logUserActivity } from './lib/activityLog.js';
 import { navigate } from './lib/router.js';
 
-const TECH_STACK = [
+const DOC_GROUPS = [
   {
-    category: { id: 'Frontend & UI', en: 'Frontend & UI' },
+    group: { id: 'Pengantar', en: 'Prologue' },
     items: [
-      { name: 'React 18.3.1', desc: { id: 'Komponen interaktif (Menu, Keranjang, Concierge, Reservasi, Admin).', en: 'Interactive components (Menu, Cart, Concierge, Reservation, Admin).' } },
-      { name: 'Vite 5.4.10', desc: { id: 'Dev server cepat dan bundler production dengan base path dinamis (/).', en: 'Fast dev server and production bundler with dynamic root base path (/).' } },
-      { name: 'CSS Design Tokens', desc: { id: 'Tema terang/gelap (data-theme), tipografi Newsreader & Hanken Grotesk.', en: 'Light/dark theming (data-theme) with Newsreader & Hanken Grotesk typography.' } },
+      {
+        id: 'overview',
+        title: { id: 'Ringkasan Proyek', en: 'Project Overview' },
+        eyebrow: { id: 'PENGANTAR', en: 'PROLOGUE' },
+        lead: {
+          id: 'ÉTOILE ROYALE adalah platform web restoran fine-dining dengan AI Sommelier (chat & suara), pemesanan meja QR tanpa login, reservasi bertiket QR, serta panel Admin terintegrasi.',
+          en: 'ÉTOILE ROYALE is a fine-dining web platform featuring an AI Sommelier (chat & voice), QR table ordering, QR-ticketed reservations, and an integrated Admin console.',
+        },
+        blocks: [
+          {
+            heading: { id: 'Kapabilitas Utama', en: 'Core Capabilities' },
+            list: [
+              { id: 'AI Concierge Chat & Mode Telepon dengan sinkronisasi subtitle kata demi kata.', en: 'AI Concierge Chat & Phone Mode with word-by-word subtitle sync.' },
+              { id: 'Pesan di Meja (QR & Walk-in) dengan opsi bayar di kasir atau Midtrans Sandbox.', en: 'Table Ordering (QR & Walk-in) with Pay-at-Cashier or Midtrans Sandbox.' },
+              { id: 'Reservasi dengan kalkulasi sisa kursi otomatis dan struk QR setelah di-Accept Admin.', en: 'Reservations with live seat tracking and scannable QR receipts once accepted.' },
+              { id: 'Dashboard Admin untuk mengelola order, status booking, kapasitas kursi, menu, dan log aktivitas user.', en: 'Admin Console for orders, booking statuses, seat capacity, catalog, and user activity logs.' },
+            ],
+          },
+        ],
+      },
+      {
+        id: 'tech-stack',
+        title: { id: 'Stack Teknologi', en: 'Technology Stack' },
+        eyebrow: { id: 'PENGANTAR', en: 'PROLOGUE' },
+        lead: {
+          id: 'Teknologi inti yang digunakan pada sisi antarmuka, AI suara, proxy server, dan penyimpanan data.',
+          en: 'Core technologies powering the frontend interface, voice AI, proxy server, and persistence layer.',
+        },
+        blocks: [
+          {
+            heading: { id: 'Frontend & UI', en: 'Frontend & UI' },
+            list: [
+              { id: 'React 18.3.1 & Vite 5.4.10 — komponen modular, HMR cepat, dan build production.', en: 'React 18.3.1 & Vite 5.4.10 — modular components, fast HMR, and production bundling.' },
+              { id: 'CSS Design Tokens — tema terang/gelap (data-theme), tipografi Newsreader & Hanken Grotesk.', en: 'CSS Design Tokens — light/dark theming (data-theme) with Newsreader & Hanken Grotesk.' },
+              { id: 'qrcode — generator QR Code PNG/DataURL langsung di browser untuk struk & link meja.', en: 'qrcode — client-side PNG/DataURL QR generation for receipts and table links.' },
+            ],
+          },
+          {
+            heading: { id: 'AI, Suara & Backend', en: 'AI, Voice & Backend' },
+            list: [
+              { id: 'OpenAI-Compatible LLM (DEEPSEEK_API_KEY / DEEPSEEK_MODEL) — menghasilkan jawaban JSON terstruktur.', en: 'OpenAI-Compatible LLM (DEEPSEEK_API_KEY / DEEPSEEK_MODEL) — structured JSON replies.' },
+              { id: 'Deepgram WebSocket STT (nova-2) & TTS v2 (flux-fitri-id) — suara sommelier & transkripsi real-time.', en: 'Deepgram WebSocket STT (nova-2) & TTS v2 (flux-fitri-id) — real-time voice & transcription.' },
+              { id: 'Supabase (@supabase/supabase-js) & Vercel Serverless (api/concierge.js) + Node proxy (server.mjs).', en: 'Supabase (@supabase/supabase-js) & Vercel Serverless (api/concierge.js) + Node proxy (server.mjs).' },
+            ],
+          },
+        ],
+      },
     ],
   },
   {
-    category: { id: 'AI & Suara (Voice)', en: 'AI & Voice' },
+    group: { id: 'Alur Logika', en: 'Logic Flows' },
     items: [
-      { name: 'OpenAI-Compatible LLM', desc: { id: 'Sommelier AI berbasis DEEPSEEK_API_KEY & DEEPSEEK_MODEL dengan konteks menu terstruktur.', en: 'AI Sommelier powered by DEEPSEEK_API_KEY & DEEPSEEK_MODEL with grounded menu context.' } },
-      { name: 'Deepgram WebSocket STT', desc: { id: 'Transkripsi suara pelanggan real-time (nova-2) saat mode telepon aktif.', en: 'Real-time customer speech transcription (nova-2) during phone call mode.' } },
-      { name: 'Deepgram TTS v2', desc: { id: 'Sintesis suara sommelier (flux-fitri-id, MP3) dengan cache & sinkronisasi subtitle.', en: 'Sommelier voice synthesis (flux-fitri-id, MP3) with caching & subtitle sync.' } },
+      {
+        id: 'flow-chat',
+        title: { id: 'AI Concierge & Checkout', en: 'AI Concierge & Checkout' },
+        eyebrow: { id: 'ALUR LOGIKA', en: 'LOGIC FLOWS' },
+        lead: {
+          id: 'Bagaimana pesan user diproses hingga menampilkan balasan AI, kartu rekomendasi menu, dan bantuan checkout.',
+          en: 'How user messages flow from input to AI replies, dish recommendation cards, and checkout assistance.',
+        },
+        pipeline: [
+          'Concierge.jsx',
+          'askConcierge() (src/concierge.js)',
+          'POST /api/concierge | :8787',
+          'LLM + Katalog Supabase',
+          'JSON { text, recommendedIds, action, choices }',
+        ],
+        blocks: [
+          {
+            heading: { id: 'Langkah Eksekusi', en: 'Execution Steps' },
+            list: [
+              { id: 'Di production, src/concierge.js otomatis mengarahkan request ke /api/concierge (meski env lokal berisi localhost).', en: 'In production, src/concierge.js automatically routes requests to /api/concierge.' },
+              { id: 'Server menyuntikkan katalog menu, jam buka, dan mata uang aktif ke system prompt.', en: 'The server injects menu catalog, opening hours, and active currency into the system prompt.' },
+              { id: 'Jika user meminta checkout/bayar, chatbot menampilkan tombol aksi Buka Checkout, Lihat Keranjang, dan pilihan cepat.', en: 'When checkout is requested, the chat renders Proceed to Checkout, View Cart, and quick choice chips.' },
+              { id: 'Jika proxy offline/error, klien otomatis memakai groundedReply() berbasis menu lokal.', en: 'If the proxy is unreachable, the client falls back cleanly to local groundedReply().' },
+            ],
+          },
+        ],
+      },
+      {
+        id: 'flow-voice',
+        title: { id: 'Mode Telepon & Subtitle', en: 'Phone Mode & Subtitles' },
+        eyebrow: { id: 'ALUR LOGIKA', en: 'LOGIC FLOWS' },
+        lead: {
+          id: 'Sinkronisasi suara AI, animasi orb bergaya Gemini Live, dan tampilan subtitle kata demi kata.',
+          en: 'Synchronizing AI voice playback, Gemini-style orb animations, and word-by-word subtitles.',
+        },
+        pipeline: [
+          'Mic (MediaRecorder)',
+          'Deepgram WebSocket STT',
+          'askConcierge()',
+          'Deepgram TTS v2 (MP3)',
+          'audio.play() -> Subtitle per Kata',
+        ],
+        blocks: [
+          {
+            heading: { id: 'Mekanisme Sinkronisasi', en: 'Sync Mechanism' },
+            list: [
+              { id: 'Saat panggilan dimulai, UI menampilkan orb lingkaran beranimasi sesuai state (connecting, listening, thinking, speaking).', en: 'During calls, an animated orb reflects the live state (connecting, listening, thinking, speaking).' },
+              { id: 'Teks tidak ditampilkan sebelum audio siap; onStart dipicu tepat saat audio.play() berjalan.', en: 'Text waits until audio.play() starts (onStart), ensuring voice leads text.' },
+              { id: 'playAudio() memantau audio.currentTime / audio.duration setiap 60ms untuk menampilkan kata secara bertahap di subtitle & chat.', en: 'playAudio() tracks audio.currentTime / audio.duration every 60ms to reveal words progressively.' },
+            ],
+          },
+        ],
+      },
+      {
+        id: 'flow-dinein',
+        title: { id: 'Pesan Meja QR & Kasir', en: 'QR Table Ordering' },
+        eyebrow: { id: 'ALUR LOGIKA', en: 'LOGIC FLOWS' },
+        lead: {
+          id: 'Alur pemesanan bagi tamu yang sudah berada di restoran (scan QR meja atau klik tombol Pesan di Meja).',
+          en: 'Ordering flow for dine-in guests inside the restaurant via table QR scan or the Order at Table button.',
+        },
+        pipeline: [
+          'Scan QR (?table=N) / Tombol Hero',
+          'Pilih Menu -> Keranjang',
+          'Checkout (Nama + No. Meja)',
+          'Order Tersimpan (Bayar di Kasir)',
+        ],
+        blocks: [
+          {
+            heading: { id: 'Detail Alur', en: 'Flow Details' },
+            list: [
+              { id: 'Parameter ?table= atau ?meja= dibaca otomatis oleh App.jsx dan disimpan di sessionStorage.', en: 'Query params ?table= or ?meja= are detected by App.jsx and persisted in sessionStorage.' },
+              { id: 'Checkout otomatis memilih tab Pesan Meja / Kasir untuk tamu yang belum login.', en: 'Checkout defaults to Table / Cashier mode for walk-in guests.' },
+              { id: 'Admin dapat membuat dan mengunduh QR tiap meja langsung dari tab Orders di /admin.', en: 'Admins can generate and download per-table QR codes from the Orders tab in /admin.' },
+            ],
+          },
+        ],
+      },
+      {
+        id: 'flow-reservation',
+        title: { id: 'Reservasi, Kursi & Struk QR', en: 'Reservations, Seats & QR' },
+        eyebrow: { id: 'ALUR LOGIKA', en: 'LOGIC FLOWS' },
+        lead: {
+          id: 'Pengelolaan kapasitas kursi otomatis, persetujuan Admin, hingga struk QR di akun user.',
+          en: 'Automatic seat capacity calculation, Admin approval workflow, and QR receipts in user accounts.',
+        },
+        pipeline: [
+          'Form Reservasi -> status: requested',
+          'Auto-Trigger Sisa Kursi (seats.js)',
+          'Admin: Accept / Proses / Tolak',
+          'Accept -> Struk + QR di Akun User',
+        ],
+        blocks: [
+          {
+            heading: { id: 'Aturan Kapasitas & Tiket', en: 'Capacity & Ticket Rules' },
+            list: [
+              { id: 'Admin mengatur totalSeats di Pengaturan Profil; sisa kursi dihitung real-time dari reservasi aktif.', en: 'Admins set totalSeats in Profile Settings; remaining seats update live from active bookings.' },
+              { id: 'Jika Admin klik Tolak (declined), kursi otomatis dilepas kembali.', en: 'Declined bookings automatically release their reserved seats.' },
+              { id: 'Reservasi berstatus Accept (confirmed) menampilkan struk digital + QR Code di modal Akun & Struk, dan bisa dihapus user.', en: 'Accepted bookings render a digital receipt + scannable QR Code in the user Account modal with delete support.' },
+            ],
+          },
+        ],
+      },
     ],
   },
   {
-    category: { id: 'Backend, Data & Deploy', en: 'Backend, Data & Deploy' },
+    group: { id: 'Backend & Data', en: 'Backend & Data' },
     items: [
-      { name: 'Node.js Proxy (server.mjs)', desc: { id: 'Proxy lokal port 8787 untuk AI Concierge, Midtrans Snap, dan sinkronisasi booking.', en: 'Local port 8787 proxy for AI Concierge, Midtrans Snap, and booking sync.' } },
-      { name: 'Vercel Serverless (api/concierge.js)', desc: { id: 'Endpoint /api/concierge di production agar API key AI tetap aman di server.', en: 'Production /api/concierge endpoint keeping AI API keys safe server-side.' } },
-      { name: 'Supabase & Midtrans Snap', desc: { id: 'Autentikasi, riwayat chat, katalog, reservasi, serta pembayaran sandbox.', en: 'Authentication, chat history, catalog, reservations, and sandbox payments.' } },
+      {
+        id: 'api-proxy',
+        title: { id: 'API Proxy & Vercel', en: 'API Proxy & Vercel' },
+        eyebrow: { id: 'BACKEND & DATA', en: 'BACKEND & DATA' },
+        lead: {
+          id: 'Cara kerja serverless function di Vercel dan proxy lokal Node.js agar API key tetap aman di server.',
+          en: 'How Vercel serverless functions and the local Node.js proxy keep AI keys safe on the server.',
+        },
+        blocks: [
+          {
+            heading: { id: 'Routing & Endpoint', en: 'Routing & Endpoints' },
+            list: [
+              { id: 'api/concierge.js menangani POST /api/concierge di Vercel dengan membaca katalog live dari Supabase.', en: 'api/concierge.js handles POST /api/concierge on Vercel while syncing live catalog from Supabase.' },
+              { id: 'server.mjs berjalan di localhost:8787 untuk pengembangan lokal bersama Vite (:5173).', en: 'server.mjs runs on localhost:8787 for local development alongside Vite (:5173).' },
+              { id: 'vercel.json mengarahkan /((?!api/).*) ke /index.html agar rute SPA (/admin, /docs) tidak 404.', en: 'vercel.json rewrites /((?!api/).*) to /index.html so SPA routes (/admin, /docs) resolve cleanly.' },
+            ],
+          },
+        ],
+      },
+      {
+        id: 'database',
+        title: { id: 'Database & Aktivitas User', en: 'Database & Activity Logs' },
+        eyebrow: { id: 'BACKEND & DATA', en: 'BACKEND & DATA' },
+        lead: {
+          id: 'Skema Supabase, kebijakan RLS, serta pencatatan aktivitas user yang dapat dipantau oleh Admin.',
+          en: 'Supabase schema, RLS policies, and user activity auditing viewable in the Admin Console.',
+        },
+        blocks: [
+          {
+            heading: { id: 'Tabel & Sinkronisasi', en: 'Tables & Sync' },
+            list: [
+              { id: 'bookings, orders, products, categories, restaurant_profile, chat_sessions, dan user_activities.', en: 'bookings, orders, products, categories, restaurant_profile, chat_sessions, and user_activities.' },
+              { id: 'activityLog.js mencatat event chat, telepon, keranjang, checkout, reservasi, dan akses /docs ke localStorage + Supabase.', en: 'activityLog.js records chat, voice, cart, checkout, reservation, and /docs events to localStorage + Supabase.' },
+              { id: 'Admin dapat memfilter dan mencari log aktivitas di tab Aktivitas User pada /admin.', en: 'Admins can filter and search activity logs in the User Activity tab on /admin.' },
+            ],
+          },
+        ],
+      },
+      {
+        id: 'files-cli',
+        title: { id: 'Struktur File & Perintah', en: 'Files & CLI Commands' },
+        eyebrow: { id: 'BACKEND & DATA', en: 'BACKEND & DATA' },
+        lead: {
+          id: 'Daftar berkas penting proyek dan perintah CLI untuk pengembangan serta pengujian.',
+          en: 'Key project files and CLI commands for local development, building, and testing.',
+        },
+        code: `npm run dev        # Proxy (:8787) + Vite (:5173)
+npm run server     # Jalankan proxy Node.js saja
+npm run build      # Build production ke dist/
+npm run preview    # Preview hasil build lokal
+npm run test:e2e   # Pengujian E2E Playwright`,
+        blocks: [
+          {
+            heading: { id: 'Berkas Utama', en: 'Key Files' },
+            list: [
+              { id: 'src/App.jsx & src/main.jsx — tata letak utama, banner meja, dan router halaman.', en: 'src/App.jsx & src/main.jsx — main layout, table banner, and page router.' },
+              { id: 'src/Concierge.jsx & src/concierge.js — AI chat, mode telepon ber-orb, dan bantuan checkout.', en: 'src/Concierge.jsx & src/concierge.js — AI chat, animated phone mode, and checkout assist.' },
+              { id: 'src/admin/AdminApp.jsx — manajemen order, QR meja, status booking, kapasitas kursi, & log aktivitas.', en: 'src/admin/AdminApp.jsx — orders, table QR, booking status, seat capacity, & activity logs.' },
+            ],
+          },
+        ],
+      },
     ],
   },
-];
-
-const LOGIC_FLOWS = [
-  {
-    step: '01',
-    title: { id: 'Alur AI Concierge Chat', en: 'AI Concierge Chat Flow' },
-    nodes: [
-      'User Input (Concierge.jsx)',
-      'askConcierge() (src/concierge.js)',
-      'POST /api/concierge (Vercel) / :8787 (Lokal)',
-      'System Prompt + Menu & Harga',
-      'JSON { text, recommendedIds } / Fallback groundedReply()',
-    ],
-    detail: {
-      id: 'Saat pengguna mengirim pesan, frontend memanggil askConcierge(). Di lokal request dikirim ke server.mjs (port 8787), sedangkan di Vercel otomatis ke serverless function /api/concierge. Server menyuntikkan daftar menu, jam buka, dan mata uang aktif ke system prompt lalu mengembalikan JSON terstruktur untuk merender balasan beserta kartu rekomendasi hidangan. Jika proxy tidak terjangkau, klien otomatis memakai groundedReply() berbasis menu lokal.',
-      en: 'When a user sends a message, the frontend calls askConcierge(). Locally it hits server.mjs (port 8787); in production on Vercel it defaults to the /api/concierge serverless function. The server injects menu data, hours, and active currency into the system prompt and returns structured JSON to render the reply and dish cards. If the proxy is unreachable, the client falls back to local groundedReply().',
-    },
-  },
-  {
-    step: '02',
-    title: { id: 'Alur Mode Telepon & Subtitle Kata demi Kata', en: 'Phone Mode & Word-by-Word Subtitle Flow' },
-    nodes: [
-      'Mic (getUserMedia + MediaRecorder)',
-      'Deepgram WebSocket STT',
-      'Deteksi Jeda (speech_final)',
-      'askConcierge() + Deepgram TTS MP3',
-      'audio.play() -> Subtitle & Chat per Kata',
-    ],
-    detail: {
-      id: 'Saat panggilan dimulai, mikrofon merekam audio dan mengirimkannya via WebSocket ke Deepgram STT. Ketika pelanggan selesai berbicara, answerCustomer() memanggil askConcierge() (dan memutar kalimat tunggu jika respons lambat). Audio MP3 dari Deepgram TTS diputar lebih dulu lewat audio.play(), barulah teks muncul di subtitle overlay dan gelembung chatbot secara bertahap kata demi kata mengikuti rasio audio.currentTime / audio.duration.',
-      en: 'Once a call starts, microphone audio streams over WebSocket to Deepgram STT. When the customer finishes speaking, answerCustomer() calls askConcierge() (playing a checking line if delayed). The Deepgram TTS MP3 starts playing first via audio.play(), which triggers the text in both the call subtitle overlay and chat bubble, revealing words progressively in sync with audio.currentTime / audio.duration.',
-    },
-  },
-  {
-    step: '03',
-    title: { id: 'Alur Katalog, Keranjang, Checkout & Reservasi', en: 'Catalog, Cart, Checkout & Reservation Flow' },
-    nodes: [
-      'Menu & DishModal',
-      'CartContext (cart.jsx)',
-      'Checkout.jsx / Reservation.jsx',
-      'Supabase DB + Midtrans Snap Token',
-    ],
-    detail: {
-      id: 'Katalog dimuat melalui CatalogProvider (data bawaan dengan sinkronisasi Supabase jika tersedia). Pengguna dapat memilih hidangan di DishModal, menambahkannya ke CartContext, lalu melakukan checkout melalui Midtrans Snap Sandbox atau mengirim permintaan reservasi meja yang tersimpan di Supabase.',
-      en: 'The catalog loads via CatalogProvider (built-in menu synced with Supabase when configured). Users can inspect dishes in DishModal, add items to CartContext, and complete sandbox checkout via Midtrans Snap or submit table reservations persisted to Supabase.',
-    },
-  },
-  {
-    step: '04',
-    title: { id: 'Alur Routing & Deployment Vercel', en: 'Routing & Vercel Deployment Flow' },
-    nodes: [
-      'src/lib/router.js (/, /admin, /docs)',
-      'vite.config.js (base: /)',
-      'vercel.json (/((?!api/).*) -> /index.html)',
-      'Static dist/ + Serverless /api/*',
-    ],
-    detail: {
-      id: 'Router klien di src/lib/router.js memetakan rute /, /admin, dan /docs. Vite membangun aset dengan base root / untuk Vercel (atau /Ai-Chatbot-Restaurant/ bila GITHUB_PAGES=true). Konfigurasi vercel.json mengarahkan seluruh rute halaman ke index.html sambil mengecualikan /api/* agar serverless function tetap berjalan.',
-      en: 'Client routing in src/lib/router.js handles /, /admin, and /docs. Vite builds assets with root base / for Vercel (or /Ai-Chatbot-Restaurant/ when GITHUB_PAGES=true). vercel.json rewrites SPA routes to index.html while excluding /api/* so serverless functions resolve properly.',
-    },
-  },
-];
-
-const FILE_MAP = [
-  ['src/main.jsx & src/App.jsx', { id: 'Entry point, provider global, dan tata letak utama situs.', en: 'Entry point, global providers, and main site layout.' }],
-  ['src/Concierge.jsx & src/concierge.js', { id: 'Antarmuka chat, mode telepon Deepgram STT/TTS, dan klien proxy AI.', en: 'Chat UI, Deepgram STT/TTS phone mode, and AI proxy client.' }],
-  ['api/concierge.js & server.mjs', { id: 'Endpoint serverless Vercel (/api/concierge) dan server proxy lokal (:8787).', en: 'Vercel serverless endpoint (/api/concierge) and local proxy server (:8787).' }],
-  ['src/DocsPage.jsx & src/lib/router.js', { id: 'Halaman dokumentasi lengkap (/docs) dan manajemen rute SPA.', en: 'Full documentation page (/docs) and SPA route handling.' }],
-  ['vite.config.js & vercel.json', { id: 'Konfigurasi build Vite (base /) dan aturan rewrite Vercel.', en: 'Vite build config (base /) and Vercel rewrite rules.' }],
 ];
 
 export default function DocsPage() {
   const { lang, setLang, isId } = useI18n();
   const L = isId ? 'id' : 'en';
+  const [activeId, setActiveId] = useState('overview');
+  const [query, setQuery] = useState('');
 
   useEffect(() => {
     logUserActivity({ type: 'docs_view', action: 'Membuka halaman dokumentasi proyek (/docs)' });
   }, []);
+
+  const allDocs = useMemo(() => DOC_GROUPS.flatMap((g) => g.items), []);
+  const filteredGroups = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return DOC_GROUPS;
+    return DOC_GROUPS
+      .map((group) => ({
+        ...group,
+        items: group.items.filter((item) => (
+          `${item.title[L]} ${item.lead[L]}`.toLowerCase().includes(q)
+        )),
+      }))
+      .filter((group) => group.items.length > 0);
+  }, [query, L]);
+
+  const activeIndex = Math.max(0, allDocs.findIndex((item) => item.id === activeId));
+  const current = allDocs[activeIndex] || allDocs[0];
+  const prevDoc = activeIndex > 0 ? allDocs[activeIndex - 1] : null;
+  const nextDoc = activeIndex < allDocs.length - 1 ? allDocs[activeIndex + 1] : null;
 
   return (
     <div className="docs-page">
       <header className="docs-topbar">
         <div className="container docs-topbar-inner">
           <div className="docs-brand-group">
-            <button type="button" className="btn btn-quiet" onClick={() => navigate('site')}>
+            <button type="button" className="btn btn-quiet btn-sm" onClick={() => navigate('site')}>
               ← {isId ? 'Kembali ke Situs' : 'Back to Site'}
             </button>
-            <span className="docs-brand-label">ÉTOILE ROYALE · {isId ? 'Dokumentasi' : 'Documentation'}</span>
+            <span className="docs-brand-label">ÉTOILE ROYALE · {isId ? 'Dokumentasi' : 'Docs'}</span>
           </div>
           <div className="docs-topbar-actions">
             <button
               type="button"
-              className="btn btn-quiet"
+              className="btn btn-quiet btn-sm"
               onClick={() => setLang(lang === 'ID' ? 'EN' : 'ID')}
             >
               {lang === 'ID' ? 'EN' : 'ID'}
@@ -129,95 +284,93 @@ export default function DocsPage() {
         </div>
       </header>
 
-      <main className="container docs-main">
-        <section className="docs-hero">
-          <p className="eyebrow">{isId ? 'ARSITEKTUR & PANDUAN TEKNIS' : 'ARCHITECTURE & TECHNICAL GUIDE'}</p>
-          <h1>{isId ? 'Dokumentasi Lengkap Proyek' : 'Complete Project Documentation'}</h1>
-          <p className="docs-lede">
-            {isId
-              ? 'Penjelasan menyeluruh mengenai teknologi yang digunakan, alur logika AI Concierge (chat & mode telepon bersubtitle), manajemen data, hingga konfigurasi deployment Vercel pada aplikasi ÉTOILE ROYALE.'
-              : 'A complete walkthrough of the technologies used, AI Concierge logic flows (chat & subtitled phone mode), data management, and Vercel deployment setup powering ÉTOILE ROYALE.'}
-          </p>
-          <div className="docs-badges">
-            <span className="docs-badge">React 18</span>
-            <span className="docs-badge">Vite 5</span>
-            <span className="docs-badge">DeepSeek / Gemini AI</span>
-            <span className="docs-badge">Deepgram STT &amp; TTS</span>
-            <span className="docs-badge">Supabase</span>
-            <span className="docs-badge">Midtrans Snap</span>
-            <span className="docs-badge">Vercel Serverless</span>
-          </div>
-        </section>
-
-        <section className="docs-section">
-          <h2>{isId ? '1. Teknologi yang Digunakan' : '1. Technologies Used'}</h2>
-          <div className="docs-grid">
-            {TECH_STACK.map((group) => (
-              <article key={group.category.en} className="docs-card">
-                <h3>{group.category[L]}</h3>
-                <ul className="docs-list">
+      <div className="container docs-shell">
+        <aside className="docs-sidebar" aria-label={isId ? 'Navigasi Dokumentasi' : 'Documentation Navigation'}>
+          <input
+            type="search"
+            className="docs-search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={isId ? 'Cari topik dokumentasi…' : 'Filter documentation…'}
+            aria-label={isId ? 'Cari topik dokumentasi' : 'Filter documentation'}
+          />
+          <nav className="docs-nav">
+            {filteredGroups.map((group) => (
+              <div key={group.group.en} className="docs-nav-group">
+                <p className="docs-nav-heading">{group.group[L]}</p>
+                <ul>
                   {group.items.map((item) => (
-                    <li key={item.name}>
-                      <strong>{item.name}</strong>
-                      <span>{item.desc[L]}</span>
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        className={`docs-nav-link ${current.id === item.id ? 'is-active' : ''}`}
+                        onClick={() => { setActiveId(item.id); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+                      >
+                        {item.title[L]}
+                      </button>
                     </li>
                   ))}
                 </ul>
-              </article>
+              </div>
             ))}
-          </div>
-        </section>
+          </nav>
+        </aside>
 
-        <section className="docs-section">
-          <h2>{isId ? '2. Alur Logika Sistem' : '2. System Logic Flows'}</h2>
-          <div className="docs-flows">
-            {LOGIC_FLOWS.map((flow) => (
-              <article key={flow.step} className="docs-flow-card">
-                <div className="docs-flow-head">
-                  <span className="docs-step">{flow.step}</span>
-                  <h3>{flow.title[L]}</h3>
-                </div>
-                <div className="docs-pipeline" aria-label={flow.title[L]}>
-                  {flow.nodes.map((node, index) => (
-                    <span key={node} className="docs-pipeline-item">
-                      <span className="docs-node">{node}</span>
-                      {index < flow.nodes.length - 1 && <span className="docs-arrow" aria-hidden="true">→</span>}
-                    </span>
-                  ))}
-                </div>
-                <p>{flow.detail[L]}</p>
-              </article>
-            ))}
+        <main className="docs-article">
+          <div className="docs-hero">
+            <p className="eyebrow">{current.eyebrow[L]}</p>
+            <h1>{current.title[L]}</h1>
+            <p className="docs-lede">{current.lead[L]}</p>
           </div>
-        </section>
 
-        <section className="docs-section">
-          <h2>{isId ? '3. Struktur File & Perintah' : '3. File Structure & Commands'}</h2>
-          <div className="docs-two-col">
-            <article className="docs-card">
-              <h3>{isId ? 'Berkas Utama' : 'Key Files'}</h3>
-              <ul className="docs-list">
-                {FILE_MAP.map(([file, desc]) => (
-                  <li key={file}>
-                    <code>{file}</code>
-                    <span>{desc[L]}</span>
-                  </li>
+          {current.pipeline && (
+            <section className="docs-section">
+              <div className="docs-pipeline" aria-label={current.title[L]}>
+                {current.pipeline.map((node, index) => (
+                  <span key={node} className="docs-pipeline-item">
+                    <span className="docs-node">{node}</span>
+                    {index < current.pipeline.length - 1 && <span className="docs-arrow" aria-hidden="true">→</span>}
+                  </span>
                 ))}
-              </ul>
-            </article>
-            <article className="docs-card">
-              <h3>{isId ? 'Perintah Pengembangan' : 'Development Commands'}</h3>
-              <pre className="docs-code">
-{`npm run dev        # Proxy (:8787) + Vite (:5173)
-npm run server     # Jalankan proxy Node.js saja
-npm run build      # Build production ke dist/
-npm run preview    # Preview hasil build lokal
-npm run test:e2e   # Pengujian E2E Playwright`}
-              </pre>
-            </article>
-          </div>
-        </section>
-      </main>
+              </div>
+            </section>
+          )}
+
+          {current.blocks?.map((block) => (
+            <section key={block.heading.en} className="docs-section">
+              <div className="docs-card">
+                <h2>{block.heading[L]}</h2>
+                <ul className="docs-bullet-list">
+                  {block.list.map((entry, idx) => (
+                    <li key={idx}>{entry[L]}</li>
+                  ))}
+                </ul>
+              </div>
+            </section>
+          ))}
+
+          {current.code && (
+            <section className="docs-section">
+              <pre className="docs-code">{current.code}</pre>
+            </section>
+          )}
+
+          <nav className="docs-pager" aria-label={isId ? 'Navigasi Bab' : 'Chapter Navigation'}>
+            {prevDoc ? (
+              <button type="button" className="docs-pager-btn" onClick={() => { setActiveId(prevDoc.id); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>
+                <small>← {isId ? 'Sebelumnya' : 'Previous'}</small>
+                <b>{prevDoc.title[L]}</b>
+              </button>
+            ) : <span />}
+            {nextDoc && (
+              <button type="button" className="docs-pager-btn is-next" onClick={() => { setActiveId(nextDoc.id); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>
+                <small>{isId ? 'Berikutnya' : 'Next'} →</small>
+                <b>{nextDoc.title[L]}</b>
+              </button>
+            )}
+          </nav>
+        </main>
+      </div>
     </div>
   );
 }
