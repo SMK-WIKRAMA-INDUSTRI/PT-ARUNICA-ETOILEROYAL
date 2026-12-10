@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import QRCode from 'qrcode';
 import AuthModal from '../components/AuthModal.jsx';
 import { imageFallbackUrl, imageFor } from '../foodImages.js';
 import { useI18n } from '../i18n.jsx';
@@ -54,6 +55,8 @@ export default function AdminApp() {
   const [orders, setOrders] = useState([]);
   const [bookings, setBookings] = useState([]);
   const [updatingBookingRef, setUpdatingBookingRef] = useState('');
+  const [qrTableNo, setQrTableNo] = useState('1');
+  const [tableQrUrl, setTableQrUrl] = useState('');
   const [activities, setActivities] = useState([]);
   const [activityFilter, setActivityFilter] = useState('all');
   const [activitySearch, setActivitySearch] = useState('');
@@ -68,6 +71,24 @@ export default function AdminApp() {
   const [profileDraft, setProfileDraft] = useState(profile);
 
   useEffect(() => { setProfileDraft(profile); }, [profile]);
+
+  const tableOrderLink = useMemo(() => {
+    const clean = String(qrTableNo || '1').trim() || '1';
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://ptarunica-etoile.vercel.app';
+    return `${origin}/?table=${encodeURIComponent(clean)}`;
+  }, [qrTableNo]);
+
+  useEffect(() => {
+    let cancelled = false;
+    QRCode.toDataURL(tableOrderLink, {
+      width: 220,
+      margin: 1,
+      color: { dark: '#11100f', light: '#ffffff' }
+    }).then((url) => {
+      if (!cancelled) setTableQrUrl(url);
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [tableOrderLink]);
 
   const notify = useCallback((message) => {
     setToast(message);
@@ -414,10 +435,49 @@ export default function AdminApp() {
           )}
 
           {section === 'orders' && (
-            <section className="admin-card">
-              <div className="admin-card-head"><h1 className="h2">{t('ordersTab')}</h1><button type="button" className="btn btn-quiet btn-sm" onClick={load}>{t('refresh')}</button></div>
-              {renderOrders()}
-            </section>
+            <>
+              <section className="admin-card admin-qr-card">
+                <div className="admin-card-head">
+                  <div>
+                    <h2 className="h2">{lang === 'ID' ? 'QR Code Pesan Meja (Offline Tanpa Login)' : 'Table QR Order Generator (No Login)'}</h2>
+                    <p className="lede">
+                      {lang === 'ID'
+                        ? 'Cetak atau scan QR ini di meja restoran agar tamu bisa langsung pesan makanan tanpa login.'
+                        : 'Print or scan this table QR so dine-in guests can order immediately without logging in.'}
+                    </p>
+                  </div>
+                </div>
+                <div className="admin-qr-body">
+                  <div className="admin-qr-controls">
+                    <label className="field">
+                      <span>{lang === 'ID' ? 'Nomor / Label Meja' : 'Table Number / Label'}</span>
+                      <input value={qrTableNo} onChange={(e) => setQrTableNo(e.target.value)} placeholder="1" />
+                    </label>
+                    <p className="meta"><code>{tableOrderLink}</code></p>
+                    <div className="actions">
+                      {tableQrUrl && (
+                        <a href={tableQrUrl} download={`qr-meja-${qrTableNo || '1'}.png`} className="btn btn-primary btn-sm">
+                          {lang === 'ID' ? 'Unduh QR Meja' : 'Download Table QR'}
+                        </a>
+                      )}
+                      <a href={tableOrderLink} target="_blank" rel="noreferrer" className="btn btn-quiet btn-sm">
+                        {lang === 'ID' ? 'Buka Link Meja ↗' : 'Open Table Link ↗'}
+                      </a>
+                    </div>
+                  </div>
+                  {tableQrUrl && (
+                    <div className="receipt-qr-box">
+                      <img src={tableQrUrl} alt={`QR Meja ${qrTableNo}`} width="160" height="160" className="receipt-qr-img" />
+                      <span className="receipt-qr-caption">{lang === 'ID' ? `Meja #${qrTableNo || '1'} · Scan & Pesan` : `Table #${qrTableNo || '1'} · Scan & Order`}</span>
+                    </div>
+                  )}
+                </div>
+              </section>
+              <section className="admin-card">
+                <div className="admin-card-head"><h1 className="h2">{t('ordersTab')}</h1><button type="button" className="btn btn-quiet btn-sm" onClick={load}>{t('refresh')}</button></div>
+                {renderOrders()}
+              </section>
+            </>
           )}
 
           {section === 'bookings' && (

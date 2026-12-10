@@ -1873,3 +1873,49 @@ button.account-chip {
   margin-left: auto;
   color: #ef4444;
 }
+
+/* ── Dine-In QR Table Order Mode (No Login) ──────────────────────────────── */
+.table-order-banner {
+  position: relative;
+  z-index: 15;
+  background: rgba(184, 144, 79, 0.14);
+  border-bottom: 1px solid rgba(184, 144, 79, 0.35);
+  padding: 10px 0;
+  margin-top: var(--nav-h, 72px);
+}
+
+.table-order-banner-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.9rem;
+}
+
+.table-order-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.checkout-mode-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 4px;
+}
+
+.admin-qr-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.admin-qr-controls {
+  flex: 1 1 260px;
+  display: grid;
+  gap: 10px;
+}

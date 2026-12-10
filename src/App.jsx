@@ -68,6 +68,29 @@ export default function App() {
   const [authModal, setAuthModal] = useState({ open: false, reason: '' });
   const [accountOpen, setAccountOpen] = useState(false);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [tableNumber, setTableNumber] = useState(() => {
+    if (typeof window === 'undefined') return '';
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const fromUrl = (params.get('table') || params.get('meja') || '').trim();
+      if (fromUrl) {
+        window.sessionStorage.setItem('etoile.tableNumber', fromUrl);
+        return fromUrl;
+      }
+      return window.sessionStorage.getItem('etoile.tableNumber') || '';
+    } catch {
+      return '';
+    }
+  });
+
+  const updateTableNumber = useCallback((value) => {
+    const clean = String(value || '').trim();
+    setTableNumber(clean);
+    try {
+      if (clean) window.sessionStorage.setItem('etoile.tableNumber', clean);
+      else window.sessionStorage.removeItem('etoile.tableNumber');
+    } catch { /* ignore */ }
+  }, []);
 
   const initialRecommendations = useMemo(() => {
     const picks = activeProducts.filter((dish) => dish.chefRecommended).slice(0, 2).map((dish) => dish.id);
@@ -415,6 +438,23 @@ export default function App() {
       </header>
 
       <main id="main">
+        {tableNumber && (
+          <div className="table-order-banner" role="region" aria-label={lang === 'ID' ? 'Mode Pesan Meja' : 'Table Order Mode'}>
+            <div className="container table-order-banner-inner">
+              <span>
+                ✦ {lang === 'ID'
+                  ? `Mode Pesan Meja #${tableNumber} (Tanpa Login) — Pilih hidangan lalu langsung Checkout.`
+                  : `Table #${tableNumber} Order Mode (No Login) — Pick your dishes and Checkout directly.`}
+              </span>
+              <div className="table-order-banner-actions">
+                <a href="#menu" className="btn btn-primary btn-sm">{lang === 'ID' ? 'Pilih Menu' : 'Browse Menu'}</a>
+                <button type="button" className="btn btn-quiet btn-sm" onClick={() => updateTableNumber('')}>
+                  {lang === 'ID' ? 'Tutup' : 'Exit'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
         <Hero dish={heroDish} dishIndex={Math.max(0, menu.indexOf(heroDish))} restaurant={restaurant} status={status} />
 
         <MenuSection
@@ -476,7 +516,12 @@ export default function App() {
       <DishModal dish={modalDish} onClose={() => setModalDish(null)} onReserve={reserveWith} onAdd={addToCart} />
 
       <CartDrawer open={cartOpen} onClose={closeCart} onCheckout={() => setCheckoutOpen(true)} />
-      <Checkout open={checkoutOpen} onClose={() => setCheckoutOpen(false)} />
+      <Checkout
+        open={checkoutOpen}
+        onClose={() => setCheckoutOpen(false)}
+        tableNumber={tableNumber}
+        onTableChange={updateTableNumber}
+      />
       <AuthModal
         open={authModal.open}
         reason={authModal.reason}
