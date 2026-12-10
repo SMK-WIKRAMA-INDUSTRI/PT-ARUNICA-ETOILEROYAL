@@ -14,6 +14,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { localizeHours, localizeMenu, localizeRestaurant, MENU_DATA, RESTAURANT } from './src/data.js';
 import { convertFromEur, formatPrice } from './src/currency.js';
+import quickLoginHandler from './api/quick-login.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 
@@ -686,6 +687,18 @@ const server = http.createServer(async (req, res) => {
       console.error('[concierge]', error);
       if (!res.headersSent) send(res, 500, { error: error.message || 'Unexpected proxy error.' });
     }
+    return;
+  }
+
+  if (req.method === 'POST' && (req.url === '/quick-login' || req.url === '/quick-login/')) {
+    const adapter = {
+      setHeader: (k, v) => res.setHeader(k, v),
+      status: (code) => ({
+        json: (payload) => send(res, code, payload),
+        end: () => { res.writeHead(code); res.end(); },
+      }),
+    };
+    await quickLoginHandler(req, adapter);
     return;
   }
 

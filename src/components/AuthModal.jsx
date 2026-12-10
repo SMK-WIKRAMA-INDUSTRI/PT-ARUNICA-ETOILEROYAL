@@ -14,8 +14,9 @@ function friendlyError(message, t) {
 }
 
 export default function AuthModal({ open, onClose, reason = '', onAuthenticated }) {
-  const { t } = useI18n();
-  const { signIn, signUp, signInDemo, canUseEmailAuth } = useAuth();
+  const { t, lang } = useI18n();
+  const isId = lang === 'ID';
+  const { signIn, signUp, signInQuickSupabase, signInDemo, canUseEmailAuth } = useAuth();
   const [mode, setMode] = useState('signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -31,6 +32,20 @@ export default function AuthModal({ open, onClose, reason = '', onAuthenticated 
   const finish = () => {
     onAuthenticated?.();
     onClose();
+  };
+
+  const enterQuickSupabase = async () => {
+    setError('');
+    setInfo('');
+    setBusy(true);
+    try {
+      await signInQuickSupabase();
+      finish();
+    } catch (err) {
+      setError(friendlyError(err?.message, t));
+    } finally {
+      setBusy(false);
+    }
   };
 
   const enterDemo = (role) => {
@@ -102,6 +117,16 @@ export default function AuthModal({ open, onClose, reason = '', onAuthenticated 
 
       <div className="demo-accounts">
         <p className="label">{t('demoAccounts')}</p>
+        {canUseEmailAuth && (
+          <button type="button" className="demo-account" onClick={enterQuickSupabase} disabled={busy}>
+            <span className="demo-avatar">✦</span>
+            <span>
+              <b>{isId ? 'Masuk Otomatis (Supabase)' : 'Auto Sign In (Supabase)'}</b>
+              <small>{isId ? 'Terhubung langsung ke akun Member Supabase' : 'Connected directly to Supabase Member account'}</small>
+            </span>
+            <span aria-hidden="true">→</span>
+          </button>
+        )}
         <button type="button" className="demo-account" onClick={() => enterDemo('member')}>
           <span className="demo-avatar">✦</span>
           <span><b>{t('continueAsMember')}</b><small>{DEMO_ACCOUNTS.member.email}</small></span>

@@ -7,8 +7,8 @@ import { resetCachedSession } from './chatStore.js';
 // before Supabase (or Midtrans) credentials are configured.
 const DEMO_KEY = 'etoile.auth.demo';
 export const DEMO_ACCOUNTS = {
-  member: { email: 'member@etoileroyale.demo', full_name: 'Demo Member', role: 'user' },
-  admin: { email: 'admin@etoileroyale.demo', full_name: 'Demo Admin', role: 'admin' }
+  member: { email: 'member@etoileroyale.app', full_name: 'Member Étoile', role: 'user' },
+  admin: { email: 'admin@etoileroyale.app', full_name: 'Admin Étoile', role: 'admin' }
 };
 
 function readDemoAuth() {
@@ -95,6 +95,24 @@ export function AuthProvider({ children }) {
     return data;
   }, []);
 
+  const signInQuickSupabase = useCallback(async () => {
+    if (!isSupabaseConfigured || !supabase) throw new Error('authUnavailable');
+    const endpoint = import.meta.env.PROD ? '/api/quick-login' : 'http://localhost:8787/quick-login';
+    const response = await fetch(endpoint, { method: 'POST' });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data?.access_token || !data?.refresh_token) {
+      throw new Error(data?.error || 'Could not start Supabase session.');
+    }
+    try { window.localStorage.removeItem(DEMO_KEY); } catch { /* ignore */ }
+    setDemoAuth(null);
+    const { data: sessionData, error } = await supabase.auth.setSession({
+      access_token: data.access_token,
+      refresh_token: data.refresh_token,
+    });
+    if (error) throw error;
+    return sessionData;
+  }, []);
+
   const signInDemo = useCallback((role) => {
     const account = DEMO_ACCOUNTS[role] || DEMO_ACCOUNTS.member;
     const next = { ...account, isDemo: true };
@@ -120,9 +138,10 @@ export function AuthProvider({ children }) {
     ready,
     signIn,
     signUp,
+    signInQuickSupabase,
     signInDemo,
     signOut
-  }), [user, isAdmin, demoAuth, ready, signIn, signUp, signInDemo, signOut]);
+  }), [user, isAdmin, demoAuth, ready, signIn, signUp, signInQuickSupabase, signInDemo, signOut]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
