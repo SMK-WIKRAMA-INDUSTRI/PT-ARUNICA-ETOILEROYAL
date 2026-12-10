@@ -61,6 +61,7 @@ export default function AdminApp() {
   const [activityFilter, setActivityFilter] = useState('all');
   const [activitySearch, setActivitySearch] = useState('');
   const [loading, setLoading] = useState(false);
+  const [remoteError, setRemoteError] = useState('');
   const [toast, setToast] = useState('');
   const toastTimer = useRef(null);
   const [authOpen, setAuthOpen] = useState(false);
@@ -98,7 +99,10 @@ export default function AdminApp() {
 
   const load = useCallback(() => {
     setLoading(true);
+    setRemoteError('');
     Promise.allSettled([fetchAdminOrders(), fetchAdminBookings(), loadActivityLogs(120)]).then(([remoteOrders, remoteBookings, logs]) => {
+      if (remoteOrders.status === 'rejected') setRemoteError(remoteOrders.reason?.message || 'Failed to load orders from Supabase.');
+      else if (remoteBookings.status === 'rejected') setRemoteError(remoteBookings.reason?.message || 'Failed to load bookings from Supabase.');
       setOrders(mergeLocal(remoteOrders.status === 'fulfilled' ? remoteOrders.value : [], readLocalOrders(), 'orderRef'));
       setBookings(mergeLocal(remoteBookings.status === 'fulfilled' ? remoteBookings.value : [], readLocalBookings(), 'bookingRef'));
       setActivities(logs.status === 'fulfilled' ? logs.value : []);
@@ -371,7 +375,16 @@ export default function AdminApp() {
         </header>
 
         <main className="admin-content">
-          {syncError && <p className="notice admin-notice">{syncError}</p>}
+          {user?.isDemo && (
+            <div className="notice admin-notice">
+              <span>
+                {lang === 'ID'
+                  ? 'Anda masuk dengan Akun Demo (data hanya tersimpan di browser ini). Untuk melihat data Order & Booking lintas laptop dari Supabase, masuk dengan akun Supabase ber-role admin.'
+                  : 'You are signed in with a Demo account (browser-only data). Sign in with a Supabase admin account to view cross-device orders & bookings.'}
+              </span>
+            </div>
+          )}
+          {(syncError || remoteError) && <p className="notice admin-notice">{syncError || remoteError}</p>}
 
           {section === 'overview' && (
             <>
