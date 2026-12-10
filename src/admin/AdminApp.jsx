@@ -375,15 +375,6 @@ export default function AdminApp() {
         </header>
 
         <main className="admin-content">
-          {user?.isDemo && (
-            <div className="notice admin-notice">
-              <span>
-                {lang === 'ID'
-                  ? 'Anda masuk dengan Akun Demo (data hanya tersimpan di browser ini). Untuk melihat data Order & Booking lintas laptop dari Supabase, masuk dengan akun Supabase ber-role admin.'
-                  : 'You are signed in with a Demo account (browser-only data). Sign in with a Supabase admin account to view cross-device orders & bookings.'}
-              </span>
-            </div>
-          )}
           {(syncError || remoteError) && <p className="notice admin-notice">{syncError || remoteError}</p>}
 
           {section === 'overview' && (
