@@ -4,16 +4,16 @@ import { imageFallbackUrl, imageFor } from '../foodImages.js';
 import { useI18n } from '../i18n.jsx';
 import { useAuth } from '../lib/auth.jsx';
 import { useCatalog } from '../lib/catalog.jsx';
-import { fetchAdminBookings, fetchAdminOrders, readLocalBookings, readLocalOrders } from '../lib/orders.js';
+import { fetchAdminBookings, fetchAdminOrders, readLocalBookings, readLocalOrders, updateBookingStatus } from '../lib/orders.js';
 import { navigate } from '../lib/router.js';
 import { isSupabaseConfigured, supabase } from '../lib/supabase.js';
-import { clearLocalActivityLogs, loadActivityLogs } from '../lib/activityLog.js';
+import { clearLocalActivityLogs, loadActivityLogs, logUserActivity } from '../lib/activityLog.js';
 import { useSeatStats } from '../lib/seats.js';
 
 const STATUS_LABEL = {
   pending: 'Pending', paid: 'Paid', 'demo-paid': 'Demo paid', failed: 'Failed',
-  served: 'Served', cancelled: 'Cancelled', requested: 'Requested',
-  confirmed: 'Confirmed', declined: 'Declined'
+  served: 'Served', cancelled: 'Cancelled', requested: 'Proses',
+  confirmed: 'Accept', declined: 'Tolak'
 };
 
 const rupiah = (value) => `Rp ${new Intl.NumberFormat('id-ID').format(Number(value) || 0)}`;
@@ -53,6 +53,7 @@ export default function AdminApp() {
   const [section, setSection] = useState('overview');
   const [orders, setOrders] = useState([]);
   const [bookings, setBookings] = useState([]);
+  const [updatingBookingRef, setUpdatingBookingRef] = useState('');
   const [activities, setActivities] = useState([]);
   const [activityFilter, setActivityFilter] = useState('all');
   const [activitySearch, setActivitySearch] = useState('');
@@ -231,23 +232,74 @@ export default function AdminApp() {
     );
   };
 
+  const changeBookingStatus = async (booking, nextStatus) => {
+    if (!booking?.bookingRef || booking.status === nextStatus) return;
+    setUpdatingBookingRef(booking.bookingRef);
+    try {
+      const result = await updateBookingStatus(booking, nextStatus);
+      setBookings((prev) => prev.map((b) => (
+        b.bookingRef === booking.bookingRef ? { ...b, status: nextStatus } : b
+      )));
+      const label = STATUS_LABEL[nextStatus] || nextStatus;
+      logUserActivity({
+        type: 'reservation',
+        action: `Admin mengubah status booking (${label})`,
+        detail: `${booking.bookingRef} · ${booking.guestName}`,
+        userEmail: user?.email || 'Admin',
+      });
+      if (result.supabaseSynced) {
+        notify(lang === 'ID' ? `Status ${booking.bookingRef} → ${label} (tersimpan di Supabase)` : `${booking.bookingRef} → ${label} (saved to Supabase)`);
+      } else if (result.reason && result.reason !== 'Supabase not configured') {
+        notify(lang === 'ID' ? `Tersimpan lokal (${label}), Supabase: ${result.reason}` : `Saved locally (${label}), Supabase: ${result.reason}`);
+      } else {
+        notify(`${booking.bookingRef} → ${label}`);
+      }
+    } catch (error) {
+      notify(error.message);
+    } finally {
+      setUpdatingBookingRef('');
+    }
+  };
+
   const renderBookings = (limit) => {
     const rows = limit ? bookings.slice(0, limit) : bookings;
+    const actions = [
+      { status: 'confirmed', label: 'Accept' },
+      { status: 'requested', label: 'Proses' },
+      { status: 'declined', label: 'Tolak' },
+    ];
     return (
       <div className="admin-list">
-        {rows.length ? rows.map((booking) => (
-          <article className="admin-row" key={booking.bookingRef}>
-            <div className="admin-row-main">
-              <b>{booking.guestName}</b>
-              <span className="meta">{booking.guestEmail} · {booking.guestPhone}</span>
-              <span className="meta">{booking.bookingDate} · {booking.bookingTime} · {booking.guests}</span>
-              <span className="meta">{booking.seating}{booking.dishId ? ` · ${localizeDish({ id: booking.dishId, name: booking.dishId }, lang).name}` : ''}</span>
-            </div>
-            <div className="admin-row-side">
-              <span className={`status-badge status-${booking.status || 'requested'}`}>{STATUS_LABEL[booking.status] || 'Requested'}</span>
-            </div>
-          </article>
-        )) : <p className="admin-empty">{t('noBookings')}</p>}
+        {rows.length ? rows.map((booking) => {
+          const currentStatus = booking.status || 'requested';
+          const busy = updatingBookingRef === booking.bookingRef;
+          return (
+            <article className="admin-row" key={booking.bookingRef}>
+              <div className="admin-row-main">
+                <b>{booking.guestName}</b>
+                <span className="meta">{booking.guestEmail} · {booking.guestPhone}</span>
+                <span className="meta">{booking.bookingDate} · {booking.bookingTime} · {booking.guests}</span>
+                <span className="meta">{booking.seating}{booking.dishId ? ` · ${localizeDish({ id: booking.dishId, name: booking.dishId }, lang).name}` : ''}</span>
+              </div>
+              <div className="admin-row-side">
+                <span className={`status-badge status-${currentStatus}`}>{STATUS_LABEL[currentStatus] || 'Proses'}</span>
+                <div className="admin-row-actions">
+                  {actions.map((act) => (
+                    <button
+                      key={act.status}
+                      type="button"
+                      className={`btn btn-sm ${currentStatus === act.status ? 'btn-primary' : 'btn-quiet'}`}
+                      disabled={busy || currentStatus === act.status}
+                      onClick={() => changeBookingStatus(booking, act.status)}
+                    >
+                      {act.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </article>
+          );
+        }) : <p className="admin-empty">{t('noBookings')}</p>}
       </div>
     );
   };

@@ -229,7 +229,12 @@ export function CatalogProvider({ children }) {
     const next = normalizeProfile({ ...profile, ...patch, id: 'main' });
     setProfile(next); writeLocal(KEYS.profile, next);
     if (isSupabaseConfigured && supabase) {
-      const { error } = await supabase.from('restaurant_profile').upsert(profilePayload(next));
+      const payload = profilePayload(next);
+      let { error } = await supabase.from('restaurant_profile').upsert(payload);
+      if (error && /total_seats/i.test(error.message || '')) {
+        const { total_seats: _ignored, ...withoutSeats } = payload;
+        ({ error } = await supabase.from('restaurant_profile').upsert(withoutSeats));
+      }
       if (error) remember(error); else setSyncError('');
     }
     return next;

@@ -11,7 +11,7 @@ export function parseGuestCount(value) {
 export function computeSeatStats(totalSeatsInput, bookings = []) {
   const totalSeats = Math.max(0, Number(totalSeatsInput) || 0);
   const bookedSeats = (Array.isArray(bookings) ? bookings : [])
-    .filter((b) => b && b.status !== 'cancelled')
+    .filter((b) => b && b.status !== 'cancelled' && b.status !== 'declined')
     .reduce((sum, b) => sum + parseGuestCount(b.guests), 0);
   const remainingSeats = Math.max(0, totalSeats - bookedSeats);
   return { totalSeats, bookedSeats, remainingSeats };
