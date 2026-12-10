@@ -2,6 +2,7 @@ import { isSupabaseConfigured, supabase } from './supabase.js';
 
 const STORAGE_KEY = 'etoile.activities';
 const MAX_LOCAL_LOGS = 200;
+let remoteTableMissing = false;
 
 function readLocalLogs() {
   if (typeof window === 'undefined') return [];
@@ -43,11 +44,11 @@ export async function logUserActivity({ type = 'event', action, detail = '', use
   const current = readLocalLogs();
   writeLocalLogs([entry, ...current]);
 
-  if (isSupabaseConfigured && supabase) {
+  if (isSupabaseConfigured && supabase && !remoteTableMissing) {
     try {
       const { data: { session } } = await supabase.auth.getSession();
       const email = entry.userEmail !== 'Guest' ? entry.userEmail : (session?.user?.email || 'Guest');
-      await supabase.from('user_activities').insert({
+      const { error } = await supabase.from('user_activities').insert({
         type: entry.type,
         action: entry.action,
         detail: entry.detail,
@@ -55,6 +56,9 @@ export async function logUserActivity({ type = 'event', action, detail = '', use
         user_id: session?.user?.id || null,
         path: entry.path,
       });
+      if (error && (error.code === 'PGRST205' || /user_activities/i.test(error.message || ''))) {
+        remoteTableMissing = true;
+      }
     } catch {
       /* table may not exist yet; local log already saved */
     }
@@ -63,14 +67,18 @@ export async function logUserActivity({ type = 'event', action, detail = '', use
 
 export async function loadActivityLogs(limit = 100) {
   const local = readLocalLogs();
-  if (!isSupabaseConfigured || !supabase) return local.slice(0, limit);
+  if (!isSupabaseConfigured || !supabase || remoteTableMissing) return local.slice(0, limit);
   try {
     const { data, error } = await supabase
       .from('user_activities')
       .select('id,type,action,detail,user_email,path,created_at')
       .order('created_at', { ascending: false })
       .limit(limit);
-    if (error || !Array.isArray(data)) return local.slice(0, limit);
+    if (error) {
+      if (error.code === 'PGRST205' || /user_activities/i.test(error.message || '')) remoteTableMissing = true;
+      return local.slice(0, limit);
+    }
+    if (!Array.isArray(data)) return local.slice(0, limit);
     const remote = data.map((row) => ({
       id: String(row.id),
       type: row.type || 'event',

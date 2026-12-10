@@ -81,7 +81,10 @@ export default function Checkout({ open, onClose, onOrderComplete, tableNumber =
 
     setBusy(true);
     try {
-      const order = buildOrder({ customer: effectiveCustomer, lines, displayCurrency: currency, user, note: effectiveNote, products });
+      const order = {
+        ...buildOrder({ customer: effectiveCustomer, lines, displayCurrency: currency, user, note: effectiveNote, products }),
+        paymentProvider: isDineIn ? 'cashier-dinein' : 'midtrans',
+      };
       saveLocalOrder(order);
       await pushOrderToSupabase(order);
 
