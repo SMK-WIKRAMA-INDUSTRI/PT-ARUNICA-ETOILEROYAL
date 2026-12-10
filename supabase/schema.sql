@@ -349,3 +349,8 @@ create policy "user_activities: admin read" on public.user_activities for select
   using (public.is_admin());
 
 alter table public.restaurant_profile add column if not exists total_seats integer not null default 60;
+
+drop policy if exists "bookings: members delete own" on public.bookings;
+create policy "bookings: members delete own"
+  on public.bookings for delete to authenticated
+  using (user_id = auth.uid() or public.is_admin());

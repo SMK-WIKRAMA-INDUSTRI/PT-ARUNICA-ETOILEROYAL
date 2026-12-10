@@ -12,6 +12,7 @@ import { navigate } from './lib/router.js';
 import { useReveal, useScrollScenes } from './hooks.js';
 import { CURRENCY_OPTIONS, LANGUAGES, useI18n } from './i18n.jsx';
 import AuthModal from './components/AuthModal.jsx';
+import AccountModal from './components/AccountModal.jsx';
 import CartDrawer from './components/CartDrawer.jsx';
 import Checkout from './components/Checkout.jsx';
 import Concierge from './Concierge.jsx';
@@ -65,6 +66,7 @@ export default function App() {
   const [toast, setToast] = useState(null);
   const toastTimer = useRef(null);
   const [authModal, setAuthModal] = useState({ open: false, reason: '' });
+  const [accountOpen, setAccountOpen] = useState(false);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
 
   const initialRecommendations = useMemo(() => {
@@ -361,10 +363,15 @@ export default function App() {
             </button>
             {user ? (
               <>
-                <span className="account-chip hide-sm" title={`${t('signedInAs')} ${user.email}`}>
+                <button
+                  type="button"
+                  className="account-chip hide-sm"
+                  onClick={() => setAccountOpen(true)}
+                  title={`${t('signedInAs')} ${user.email}`}
+                >
                   <span className="account-avatar" aria-hidden="true">{(user.full_name || user.email || 'E').charAt(0).toUpperCase()}</span>
-                  <span>{isAdmin ? t('roleAdmin') : t('roleMember')}</span>
-                </span>
+                  <span>{isAdmin ? t('roleAdmin') : (lang === 'ID' ? 'Akun & Struk' : 'Account & QR')}</span>
+                </button>
                 {isAdmin && (
                   <button type="button" className="btn btn-quiet btn-sm hide-sm admin-link" onClick={() => navigate('admin')}>{t('adminBadge')}</button>
                 )}
@@ -394,6 +401,9 @@ export default function App() {
             {user ? (
               <>
                 <p className="nav-mobile-user">{t('signedInAs')} {user.email}</p>
+                <button type="button" className="btn btn-quiet" onClick={() => { setNavOpen(false); setAccountOpen(true); }}>
+                  {lang === 'ID' ? 'Akun & Struk QR' : 'Account & QR Receipts'}
+                </button>
                 {isAdmin && <button type="button" className="btn" onClick={() => { setNavOpen(false); navigate('admin'); }}>{t('adminBadge')} · {t('dashboard')}</button>}
                 <button type="button" className="btn" onClick={() => { setNavOpen(false); doSignOut(); }}>{t('signOut')}</button>
               </>
@@ -471,6 +481,14 @@ export default function App() {
         open={authModal.open}
         reason={authModal.reason}
         onClose={() => setAuthModal({ open: false, reason: '' })}
+      />
+      <AccountModal
+        open={accountOpen}
+        onClose={() => setAccountOpen(false)}
+        user={user}
+        lang={lang}
+        restaurant={restaurant}
+        onDeleted={(booking) => showToast(lang === 'ID' ? `Reservasi ${booking.bookingRef} dihapus` : `Reservation ${booking.bookingRef} deleted`)}
       />
 
       {cartCount > 0 && !cartOpen && !checkoutOpen && (

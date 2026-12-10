@@ -238,3 +238,86 @@ export async function updateBookingStatus(booking, nextStatus) {
   }
   return { ok: true, supabaseSynced: Boolean(data), row: data || null };
 }
+
+function mapBookingRow(row) {
+  return {
+    id: row.id,
+    bookingRef: row.booking_ref || row.id?.slice(0, 8)?.toUpperCase() || 'BOOKING',
+    guestName: row.guest_name,
+    guestEmail: row.guest_email,
+    guestPhone: row.guest_phone,
+    bookingDate: row.booking_date,
+    bookingTime: row.booking_time,
+    guests: row.guests,
+    seating: row.seating,
+    dishId: row.dish_id,
+    notes: row.notes,
+    status: row.status,
+    createdAt: row.created_at
+  };
+}
+
+export async function fetchUserBookings(user) {
+  if (!user) return [];
+  const email = String(user.email || '').trim().toLowerCase();
+  const local = readLocalBookings().filter((b) => (
+    !email || String(b.guestEmail || '').trim().toLowerCase() === email || user.isDemo
+  ));
+  if (!isSupabaseConfigured || !supabase || user.isDemo || !user.id) return local;
+
+  try {
+    const { data, error } = await supabase
+      .from('bookings')
+      .select('*')
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false })
+      .limit(50);
+    if (error || !Array.isArray(data)) return local;
+    const remote = data.map(mapBookingRow);
+    const byRef = new Map(remote.map((r) => [r.bookingRef, r]));
+    for (const item of local) {
+      if (!byRef.has(item.bookingRef)) byRef.set(item.bookingRef, item);
+    }
+    return [...byRef.values()].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  } catch {
+    return local;
+  }
+}
+
+export function deleteLocalBooking(bookingRef) {
+  const next = write(
+    BOOKINGS_KEY,
+    read(BOOKINGS_KEY).filter((entry) => entry.bookingRef !== bookingRef)
+  );
+  try {
+    window.dispatchEvent(new CustomEvent('etoile:bookings-updated', { detail: { bookingRef, deleted: true } }));
+  } catch { /* ignore */ }
+  return next;
+}
+
+export async function deleteBooking(booking, user) {
+  deleteLocalBooking(booking.bookingRef);
+  if (!isSupabaseConfigured || !supabase || !user || user.isDemo) {
+    return { ok: true, supabaseSynced: false };
+  }
+  try {
+    let error = null;
+    if (booking.id) {
+      ({ error } = await supabase.from('bookings').delete().eq('id', booking.id));
+    } else {
+      ({ error } = await supabase.from('bookings').delete().eq('booking_ref', booking.bookingRef));
+      if (error && /booking_ref/i.test(error.message || '')) {
+        ({ error } = await supabase
+          .from('bookings')
+          .delete()
+          .eq('guest_email', booking.guestEmail)
+          .eq('booking_date', booking.bookingDate)
+          .eq('booking_time', booking.bookingTime));
+      }
+    }
+    if (error) return { ok: true, supabaseSynced: false, reason: error.message };
+    return { ok: true, supabaseSynced: true };
+  } catch (err) {
+    return { ok: true, supabaseSynced: false, reason: err?.message || 'Delete failed' };
+  }
+}

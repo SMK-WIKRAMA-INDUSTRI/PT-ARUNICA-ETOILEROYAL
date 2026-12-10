@@ -1753,3 +1753,123 @@ img[src=''] { visibility: hidden; }
   0%, 100% { height: 8px; }
   50% { height: 26px; }
 }
+
+/* ── User Account & Scannable QR Receipt Modal ────────────────────────────── */
+button.account-chip {
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+}
+
+.account-modal-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.receipt-list {
+  display: grid;
+  gap: 14px;
+  max-height: 60vh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.receipt-card {
+  padding: 16px;
+  border-radius: 14px;
+  border: 1px solid var(--border, rgba(180, 148, 92, 0.25));
+  background: var(--surface, rgba(255, 255, 255, 0.03));
+  display: grid;
+  gap: 12px;
+}
+
+.receipt-card.is-accepted {
+  border-color: rgba(184, 144, 79, 0.55);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+}
+
+.receipt-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.receipt-ref {
+  display: block;
+  font-size: 0.78rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted, #a89f91);
+}
+
+.receipt-head h3 {
+  margin: 2px 0 0;
+  font-size: 1.05rem;
+}
+
+.receipt-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.receipt-details {
+  margin: 0;
+  display: grid;
+  gap: 8px;
+  flex: 1 1 220px;
+}
+
+.receipt-details dt {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted, #a89f91);
+}
+
+.receipt-details dd {
+  margin: 2px 0 0;
+  font-size: 0.92rem;
+}
+
+.receipt-qr-box {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #11100f;
+}
+
+.receipt-qr-img {
+  display: block;
+  width: 140px;
+  height: 140px;
+}
+
+.receipt-qr-caption {
+  font-size: 0.74rem;
+  font-weight: 600;
+  text-align: center;
+  max-width: 140px;
+}
+
+.receipt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border, rgba(180, 148, 92, 0.18));
+}
+
+.receipt-delete-btn {
+  margin-left: auto;
+  color: #ef4444;
+}
