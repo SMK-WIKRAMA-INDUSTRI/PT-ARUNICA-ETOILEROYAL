@@ -6,7 +6,7 @@ import Dialog from './Dialog.jsx';
 
 const STATUS_LABEL = {
   pending: 'Pending', paid: 'Paid', 'demo-paid': 'Demo paid', failed: 'Failed',
-  served: 'Served', cancelled: 'Cancelled', requested: 'Requested'
+  served: 'Served', cancelled: 'Cancelled', requested: 'Requested', confirmed: 'Confirmed', declined: 'Declined'
 };
 
 function rupiah(value) {
@@ -39,6 +39,23 @@ export default function AdminPanel({ open, onClose }) {
       setBookings(mergeLocal(remoteBookings.status === 'fulfilled' ? remoteBookings.value : [], localBookings, 'bookingRef'));
       setLoading(false);
     });
+  };
+
+  const handleBookingStatus = async (bookingRef, status) => {
+    try {
+      const paymentProxy = import.meta.env.VITE_PAYMENT_PROXY_URL || 'http://localhost:8787';
+      const response = await fetch(`${paymentProxy}/bookings/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ bookingRef, status })
+      });
+      if (!response.ok) throw new Error('Failed to update booking status');
+      // Reload bookings after successful update
+      load();
+    } catch (error) {
+      console.error('[AdminPanel] Error updating booking status:', error);
+      alert(t('bookingUpdateError') || 'Failed to update booking status');
+    }
   };
 
   useEffect(() => { if (open && isAdmin) load(); }, [open, isAdmin]);
@@ -89,9 +106,30 @@ export default function AdminPanel({ open, onClose }) {
               <span className="meta">{booking.guestEmail} · {booking.guestPhone}</span>
               <span className="meta">{booking.bookingDate} · {booking.bookingTime} · {booking.guests}</span>
               <span className="meta">{booking.seating}{booking.dishId ? ` · ${booking.dishId}` : ''}</span>
+              {booking.notes && <span className="meta">Notes: {booking.notes}</span>}
             </div>
             <div className="admin-row-side">
               <span className={`status-badge status-${booking.status || 'requested'}`}>{STATUS_LABEL[booking.status] || 'Requested'}</span>
+              {booking.status === 'requested' && (
+                <div className="admin-actions">
+                  <button 
+                    type="button" 
+                    className="btn btn-primary btn-sm"
+                    onClick={() => handleBookingStatus(booking.bookingRef, 'confirmed')}
+                    title={t('acceptBooking') || 'Accept'}
+                  >
+                    ✓ {t('accept') || 'Accept'}
+                  </button>
+                  <button 
+                    type="button" 
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => handleBookingStatus(booking.bookingRef, 'declined')}
+                    title={t('declineBooking') || 'Decline'}
+                  >
+                    ✕ {t('decline') || 'Decline'}
+                  </button>
+                </div>
+              )}
             </div>
           </article>
         )) : <p className="admin-empty">{t('noBookings')}</p>)}
