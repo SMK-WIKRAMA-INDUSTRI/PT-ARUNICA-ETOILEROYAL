@@ -17,7 +17,7 @@ const DECOR = [
 
 export default function Hero({ dish, dishIndex = 0, restaurant, status, onStartTableOrder }) {
   const { t, isId } = useI18n();
-  const { totalSeats, remainingSeats } = useSeatStats(restaurant?.totalSeats ?? 60);
+  const { totalSeats, remainingSeats } = useSeatStats(restaurant?.totalSeats ?? 60, null, restaurant?.seatResetHour ?? 21);
   const plateSrc = `${import.meta.env.BASE_URL}hero-plate.jpg`;
 
   return (

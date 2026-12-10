@@ -44,7 +44,7 @@ export default function Reservation({ form, setForm, lang, currency, user, onReq
   const closed = form.date && times.length === 0;
   const availableTimes = times.filter((time) => period === 'lunch' ? time < '16:00' : time >= '16:00');
   const restaurant = localizeRestaurant(lang);
-  const { totalSeats, remainingSeats } = useSeatStats(restaurant?.totalSeats ?? 60);
+  const { totalSeats, remainingSeats } = useSeatStats(restaurant?.totalSeats ?? 60, null, restaurant?.seatResetHour ?? 21);
   const dish = localizeDish(products.find((m) => m.id === form.dishId) || products[0], lang, currency);
 
   useEffect(() => {

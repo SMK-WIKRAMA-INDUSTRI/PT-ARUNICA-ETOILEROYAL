@@ -79,6 +79,30 @@ export function updateLocalOrder(orderRef, patch) {
   return next.find((order) => order.orderRef === orderRef) || null;
 }
 
+export async function updateOrderStatus(orderRef, nextStatus) {
+  const validStatuses = ['pending', 'paid', 'demo-paid', 'failed', 'served', 'cancelled'];
+  if (!validStatuses.includes(nextStatus)) {
+    throw new Error(`Invalid order status: ${nextStatus}`);
+  }
+  updateLocalOrder(orderRef, { status: nextStatus });
+
+  if (!isSupabaseConfigured || !supabase) {
+    return { ok: true, supabaseSynced: false, reason: 'Supabase not configured' };
+  }
+
+  const { data, error } = await supabase
+    .from('orders')
+    .update({ status: nextStatus })
+    .eq('order_ref', orderRef)
+    .select('order_ref,status')
+    .maybeSingle();
+
+  if (error) {
+    return { ok: true, supabaseSynced: false, reason: error.message };
+  }
+  return { ok: true, supabaseSynced: Boolean(data), row: data || null };
+}
+
 // Supabase is optional: guest checkout and the sandbox demo work without it.
 export async function pushOrderToSupabase(order) {
   if (!isSupabaseConfigured || !supabase) return false;

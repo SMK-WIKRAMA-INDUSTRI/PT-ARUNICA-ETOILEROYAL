@@ -12,13 +12,14 @@ import {
   readLocalOrders,
   syncLocalToSupabase,
   updateBookingStatus,
+  updateOrderStatus,
   writeLocalBookings,
   writeLocalOrders
 } from '../lib/orders.js';
 import { navigate } from '../lib/router.js';
 import { isSupabaseConfigured, supabase } from '../lib/supabase.js';
 import { clearLocalActivityLogs, loadActivityLogs, logUserActivity } from '../lib/activityLog.js';
-import { useSeatStats } from '../lib/seats.js';
+import { triggerManualSeatReset, useSeatStats } from '../lib/seats.js';
 
 const STATUS_LABEL = {
   pending: 'Pending', paid: 'Paid', 'demo-paid': 'Demo paid', failed: 'Failed',
@@ -62,6 +63,9 @@ export default function AdminApp() {
 
   const [section, setSection] = useState('overview');
   const [orders, setOrders] = useState([]);
+  const [orderFilter, setOrderFilter] = useState('all');
+  const [orderSearch, setOrderSearch] = useState('');
+  const [updatingOrderRef, setUpdatingOrderRef] = useState('');
   const [bookings, setBookings] = useState([]);
   const [updatingBookingRef, setUpdatingBookingRef] = useState('');
   const [qrTableNo, setQrTableNo] = useState('1');
@@ -170,7 +174,7 @@ export default function AdminApp() {
   const paidOrders = orders.filter((order) => ['paid', 'demo-paid', 'served'].includes(order.status));
   const revenue = paidOrders.reduce((sum, order) => sum + (Number(order.subtotalIdr) || 0), 0);
   const pendingOrders = orders.filter((order) => order.status === 'pending').length;
-  const seatStats = useSeatStats(profile.totalSeats, bookings);
+  const seatStats = useSeatStats(profile.totalSeats, bookings, profile.seatResetHour ?? 21);
 
   const navItems = useMemo(() => [
     { id: 'overview', label: t('dashboard'), icon: '▦' },
@@ -262,24 +266,81 @@ export default function AdminApp() {
     );
   }
 
-  const renderOrders = (limit) => {
-    const rows = limit ? orders.slice(0, limit) : orders;
+  const changeOrderStatus = async (order, nextStatus) => {
+    if (!order?.orderRef || order.status === nextStatus) return;
+    setUpdatingOrderRef(order.orderRef);
+    try {
+      const result = await updateOrderStatus(order.orderRef, nextStatus);
+      setOrders((prev) => prev.map((o) => (
+        o.orderRef === order.orderRef ? { ...o, status: nextStatus } : o
+      )));
+      const label = STATUS_LABEL[nextStatus] || nextStatus;
+      logUserActivity({
+        type: 'checkout',
+        action: `Admin mengubah status order (${label})`,
+        detail: `${order.orderRef} · ${order.customerName}`,
+        userEmail: user?.email || 'Admin',
+      });
+      notify(result.supabaseSynced
+        ? (lang === 'ID' ? `Order ${order.orderRef} → ${label} (Supabase)` : `${order.orderRef} → ${label} (Supabase)`)
+        : `${order.orderRef} → ${label}`);
+    } catch (error) {
+      notify(error.message);
+    } finally {
+      setUpdatingOrderRef('');
+    }
+  };
+
+  const handleManualSeatReset = () => {
+    triggerManualSeatReset();
+    logUserActivity({
+      type: 'reservation',
+      action: 'Admin mereset kapasitas kursi secara manual',
+      detail: `Kursi kembali ke ${seatStats.totalSeats}`,
+      userEmail: user?.email || 'Admin',
+    });
+    notify(lang === 'ID' ? `Total kursi direset ke ${seatStats.totalSeats} kursi tersedia` : `Seats reset to ${seatStats.totalSeats} available`);
+  };
+
+  const renderOrders = (limit, list = orders) => {
+    const rows = limit ? list.slice(0, limit) : list;
+    const orderActions = [
+      { status: 'paid', label: lang === 'ID' ? 'Lunas' : 'Paid' },
+      { status: 'served', label: lang === 'ID' ? 'Selesai' : 'Served' },
+      { status: 'cancelled', label: lang === 'ID' ? 'Batal' : 'Cancel' },
+    ];
     return (
       <div className="admin-list">
-        {rows.length ? rows.map((order) => (
-          <article className="admin-row" key={order.orderRef}>
-            <div className="admin-row-main">
-              <b>{order.orderRef}</b>
-              <span className="meta">{order.customerName} · {order.customerEmail}</span>
-              <span className="meta">{new Date(order.createdAt).toLocaleString()}</span>
-              <span className="meta">{(order.items || []).map((item) => `${item.qty}× ${item.name}`).join(', ')}</span>
-            </div>
-            <div className="admin-row-side">
-              <b>{rupiah(order.subtotalIdr)}</b>
-              <span className={`status-badge status-${String(order.status).replace(/[^a-z]/g, '')}`}>{STATUS_LABEL[order.status] || order.status}</span>
-            </div>
-          </article>
-        )) : <p className="admin-empty">{t('noOrders')}</p>}
+        {rows.length ? rows.map((order) => {
+          const busy = updatingOrderRef === order.orderRef;
+          return (
+            <article className="admin-row" key={order.orderRef}>
+              <div className="admin-row-main">
+                <b>{order.orderRef}</b>
+                <span className="meta">{order.customerName} · {order.customerEmail}{order.notes ? ` · ${order.notes}` : ''}</span>
+                <span className="meta">{new Date(order.createdAt).toLocaleString()}</span>
+                <span className="meta">{(order.items || []).map((item) => `${item.qty}× ${item.name}`).join(', ')}</span>
+              </div>
+              <div className="admin-row-side">
+                <b>{rupiah(order.subtotalIdr)}</b>
+                <span className={`status-badge status-${String(order.status).replace(/[^a-z]/g, '')}`}>{STATUS_LABEL[order.status] || order.status}</span>
+                <div className="admin-row-actions">
+                  {orderActions.map((act) => (
+                    <button
+                      key={act.status}
+                      type="button"
+                      className={`btn btn-sm ${order.status === act.status ? 'btn-primary' : 'btn-quiet'}`}
+                      disabled={busy || order.status === act.status}
+                      onClick={() => changeOrderStatus(order, act.status)}
+                    >
+                      {act.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </article>
+          );
+        }) : <p className="admin-empty">{t('noOrders')}</p>}
       </div>
     );
   };
@@ -464,6 +525,9 @@ export default function AdminApp() {
                   <button type="button" className="btn btn-primary" onClick={() => setSection('products')}>+ {t('newProduct')}</button>
                   <button type="button" className="btn btn-quiet" onClick={() => setSection('categories')}>+ {t('newCategory')}</button>
                   <button type="button" className="btn btn-quiet" onClick={() => setSection('settings')}>{t('editProfile')}</button>
+                  <button type="button" className="btn btn-quiet" onClick={handleManualSeatReset}>
+                    {lang === 'ID' ? '↻ Reset Kursi Manual' : '↻ Reset Seats'}
+                  </button>
                 </div>
               </div>
             </>
@@ -509,15 +573,57 @@ export default function AdminApp() {
                 </div>
               </section>
               <section className="admin-card">
-                <div className="admin-card-head"><h1 className="h2">{t('ordersTab')}</h1><button type="button" className="btn btn-quiet btn-sm" onClick={load}>{t('refresh')}</button></div>
-                {renderOrders()}
+                <div className="admin-card-head">
+                  <h1 className="h2">{t('ordersTab')}</h1>
+                  <button type="button" className="btn btn-quiet btn-sm" onClick={() => load(true)}>{t('refresh')}</button>
+                </div>
+                <div className="actions" style={{ marginBottom: '1rem', flexWrap: 'wrap' }}>
+                  {['all', 'pending', 'paid', 'demo-paid', 'served', 'cancelled'].map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      className={`chip ${orderFilter === st ? 'is-active' : ''}`}
+                      onClick={() => setOrderFilter(st)}
+                    >
+                      {st === 'all' ? (lang === 'ID' ? 'Semua' : 'All') : (STATUS_LABEL[st] || st)}
+                    </button>
+                  ))}
+                  <input
+                    type="search"
+                    value={orderSearch}
+                    onChange={(e) => setOrderSearch(e.target.value)}
+                    placeholder={lang === 'ID' ? 'Cari nama / order / meja…' : 'Search name / ref / table…'}
+                    style={{ maxWidth: '240px' }}
+                  />
+                </div>
+                {renderOrders(null, orders.filter((o) => {
+                  if (orderFilter !== 'all' && o.status !== orderFilter) return false;
+                  const q = orderSearch.trim().toLowerCase();
+                  if (!q) return true;
+                  return `${o.orderRef} ${o.customerName} ${o.customerEmail} ${o.notes || ''}`.toLowerCase().includes(q);
+                }))}
               </section>
             </>
           )}
 
           {section === 'bookings' && (
             <section className="admin-card">
-              <div className="admin-card-head"><h1 className="h2">{t('bookingsTab')}</h1><button type="button" className="btn btn-quiet btn-sm" onClick={load}>{t('refresh')}</button></div>
+              <div className="admin-card-head">
+                <div>
+                  <h1 className="h2">{t('bookingsTab')}</h1>
+                  <p className="meta">
+                    {lang === 'ID'
+                      ? `Kursi aktif: ${seatStats.bookedSeats} terpesan · Sisa ${seatStats.remainingSeats}/${seatStats.totalSeats} (reset otomatis jam ${String(profile.seatResetHour ?? 21).padStart(2, '0')}:00 & hari berikutnya)`
+                      : `Seats: ${seatStats.bookedSeats} booked · ${seatStats.remainingSeats}/${seatStats.totalSeats} left (auto-resets after ${String(profile.seatResetHour ?? 21).padStart(2, '0')}:00 & next day)`}
+                  </p>
+                </div>
+                <div className="actions">
+                  <button type="button" className="btn btn-quiet btn-sm" onClick={handleManualSeatReset}>
+                    {lang === 'ID' ? '↻ Reset Kursi Manual' : '↻ Reset Seats'}
+                  </button>
+                  <button type="button" className="btn btn-quiet btn-sm" onClick={() => load(true)}>{t('refresh')}</button>
+                </div>
+              </div>
               {renderBookings()}
             </section>
           )}
@@ -743,6 +849,16 @@ export default function AdminApp() {
                       min="0"
                       value={profileDraft.totalSeats ?? 60}
                       onChange={(e) => setProfileDraft({ ...profileDraft, totalSeats: Math.max(0, Number(e.target.value) || 0) })}
+                    />
+                  </label>
+                  <label className="field">
+                    <span>{lang === 'ID' ? 'Batas Jam Reset Kursi (0–23)' : 'Daily Seat Reset Hour (0–23)'}</span>
+                    <input
+                      type="number"
+                      min="0"
+                      max="23"
+                      value={profileDraft.seatResetHour ?? 21}
+                      onChange={(e) => setProfileDraft({ ...profileDraft, seatResetHour: Math.min(23, Math.max(0, Number(e.target.value) || 0)) })}
                     />
                   </label>
                   <label className="field admin-span-2"><span>{t('heroImage')}</span><input value={profileDraft.heroImage} placeholder="https://…" onChange={(e) => setProfileDraft({ ...profileDraft, heroImage: e.target.value })} /></label>

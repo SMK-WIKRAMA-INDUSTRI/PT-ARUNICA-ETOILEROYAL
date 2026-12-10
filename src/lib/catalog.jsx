@@ -24,7 +24,8 @@ const DEFAULT_PROFILE = {
   dressCode: RESTAURANT.dressCode,
   dressCodeId: RESTAURANT.dressCodeId,
   heroImage: '',
-  totalSeats: 60
+  totalSeats: 60,
+  seatResetHour: 21
 };
 
 const DEFAULT_CATEGORIES = CATEGORIES.map((id, index) => ({
@@ -109,7 +110,8 @@ function normalizeProfile(row) {
     dressCode: asText(row?.dress_code ?? row?.dressCode),
     dressCodeId: asText(row?.dress_code_id ?? row?.dressCodeId),
     heroImage: asText(row?.hero_image ?? row?.heroImage),
-    totalSeats: Math.max(0, Number(row?.total_seats ?? row?.totalSeats ?? DEFAULT_PROFILE.totalSeats) || 0)
+    totalSeats: Math.max(0, Number(row?.total_seats ?? row?.totalSeats ?? DEFAULT_PROFILE.totalSeats) || 0),
+    seatResetHour: Math.min(23, Math.max(0, Number(row?.seat_reset_hour ?? row?.seatResetHour ?? DEFAULT_PROFILE.seatResetHour) || 21))
   };
 }
 

@@ -32,3 +32,8 @@ drop policy if exists "user_activities: admin read" on public.user_activities;
 create policy "user_activities: admin read"
   on public.user_activities for select to authenticated
   using (public.is_admin());
+
+drop policy if exists "orders: admins update" on public.orders;
+create policy "orders: admins update"
+  on public.orders for update to authenticated
+  using (public.is_admin());
