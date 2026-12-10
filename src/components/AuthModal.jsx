@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useAuth, DEMO_ACCOUNTS } from '../lib/auth.jsx';
+import { useAuth } from '../lib/auth.jsx';
 import { useI18n } from '../i18n.jsx';
 import Dialog from './Dialog.jsx';
 
@@ -16,7 +16,7 @@ function friendlyError(message, t) {
 export default function AuthModal({ open, onClose, reason = '', onAuthenticated }) {
   const { t, lang } = useI18n();
   const isId = lang === 'ID';
-  const { signIn, signUp, signInQuickSupabase, signInDemo, canUseEmailAuth } = useAuth();
+  const { signIn, signUp, signInQuickSupabase, canUseEmailAuth } = useAuth();
   const [mode, setMode] = useState('signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -46,11 +46,6 @@ export default function AuthModal({ open, onClose, reason = '', onAuthenticated 
     } finally {
       setBusy(false);
     }
-  };
-
-  const enterDemo = (role) => {
-    signInDemo(role);
-    finish();
   };
 
   const submit = async (event) => {
@@ -115,9 +110,9 @@ export default function AuthModal({ open, onClose, reason = '', onAuthenticated 
         </>
       )}
 
-      <div className="demo-accounts">
-        <p className="label">{t('demoAccounts')}</p>
-        {canUseEmailAuth && (
+      {canUseEmailAuth && (
+        <div className="demo-accounts">
+          <p className="label">{t('demoAccounts')}</p>
           <button type="button" className="demo-account" onClick={enterQuickSupabase} disabled={busy}>
             <span className="demo-avatar">✦</span>
             <span>
@@ -126,19 +121,13 @@ export default function AuthModal({ open, onClose, reason = '', onAuthenticated 
             </span>
             <span aria-hidden="true">→</span>
           </button>
-        )}
-        <button type="button" className="demo-account" onClick={() => enterDemo('member')}>
-          <span className="demo-avatar">✦</span>
-          <span><b>{t('continueAsMember')}</b><small>{DEMO_ACCOUNTS.member.email}</small></span>
-          <span aria-hidden="true">→</span>
-        </button>
-        <button type="button" className="demo-account" onClick={() => enterDemo('admin')}>
-          <span className="demo-avatar demo-avatar-admin">✧</span>
-          <span><b>{t('continueAsAdmin')}</b><small>{DEMO_ACCOUNTS.admin.email}</small></span>
-          <span aria-hidden="true">→</span>
-        </button>
-        <p className="meta">{t('demoNote')}</p>
-      </div>
+          <p className="meta">
+            {isId
+              ? 'Untuk akses Admin lintas laptop, masuk dengan email & password akun Admin Supabase Anda di atas.'
+              : 'For cross-device Admin access, sign in with your Supabase Admin email & password above.'}
+          </p>
+        </div>
+      )}
 
       <button type="button" className="btn btn-quiet btn-wide" onClick={onClose}>{t('continueAsGuest')}</button>
       <p className="meta">{t('guestCheckoutNote')}</p>
