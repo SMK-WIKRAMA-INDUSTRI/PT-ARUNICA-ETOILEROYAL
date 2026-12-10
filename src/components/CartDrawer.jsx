@@ -73,8 +73,8 @@ export default function CartDrawer({ open, onClose, onCheckout }) {
               </div>
               <p className="meta">
                 {lang === 'ID'
-                  ? 'Bisa pesan langsung di meja tanpa login & tanpa reservasi.'
-                  : 'Order directly from your table without logging in or reserving.'}
+                  ? 'Bisa pesan langsung dari meja dan bayar di kasir.'
+                  : 'Order directly from your table and pay at the cashier.'}
               </p>
               <button type="button" className="btn btn-primary btn-wide btn-pill" onClick={() => { onClose(); onCheckout(); }}>
                 {t('checkout')} →

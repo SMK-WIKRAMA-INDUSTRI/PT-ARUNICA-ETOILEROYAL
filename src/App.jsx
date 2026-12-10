@@ -442,9 +442,7 @@ export default function App() {
           <div className="table-order-banner" role="region" aria-label={lang === 'ID' ? 'Mode Pesan Meja' : 'Table Order Mode'}>
             <div className="container table-order-banner-inner">
               <span>
-                ✦ {lang === 'ID'
-                  ? `Mode Pesan di Restoran (Tanpa Login & Tanpa Reservasi) · Meja:`
-                  : `Dine-In Order Mode (No Login, No Reservation) · Table:`}
+                ✦ {lang === 'ID' ? 'Mode Pesan Meja:' : 'Table Order:'}
                 {' '}
                 <input
                   type="text"
@@ -506,7 +504,26 @@ export default function App() {
 
         <Visit restaurant={restaurant} hours={hours} faq={faq} />
 
-
+        <section id="documentation" className="docs-teaser">
+          <div className="container">
+            <div className="docs-teaser-card">
+              <div className="docs-teaser-copy">
+                <p className="eyebrow">{lang === 'ID' ? 'DOKUMENTASI PROYEK' : 'PROJECT DOCUMENTATION'}</p>
+                <h2>{lang === 'ID' ? 'Arsitektur & Alur Logika Sistem' : 'Architecture & System Logic'}</h2>
+                <p className="docs-teaser-desc">
+                  {lang === 'ID'
+                    ? 'Ringkasan stack teknologi, alur AI Concierge (chat & suara), pemesanan meja, serta integrasi database Supabase dan Vercel.'
+                    : 'Overview of the tech stack, AI Concierge (chat & voice) flows, table ordering, Supabase database, and Vercel deployment.'}
+                </p>
+              </div>
+              <div className="docs-teaser-action">
+                <button type="button" className="btn btn-outline" onClick={() => navigate('docs')}>
+                  {lang === 'ID' ? 'Buka Dokumentasi →' : 'Open Documentation →'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
       </main>
 
       <footer className="site-footer">

@@ -439,11 +439,11 @@ export default function AdminApp() {
               <section className="admin-card admin-qr-card">
                 <div className="admin-card-head">
                   <div>
-                    <h2 className="h2">{lang === 'ID' ? 'QR Code Pesan Meja (Offline Tanpa Login)' : 'Table QR Order Generator (No Login)'}</h2>
+                    <h2 className="h2">{lang === 'ID' ? 'QR Code Pesan Meja' : 'Table QR Order Generator'}</h2>
                     <p className="lede">
                       {lang === 'ID'
-                        ? 'Cetak atau scan QR ini di meja restoran agar tamu bisa langsung pesan makanan tanpa login.'
-                        : 'Print or scan this table QR so dine-in guests can order immediately without logging in.'}
+                        ? 'Cetak atau scan QR ini di meja restoran agar tamu bisa langsung pesan makanan.'
+                        : 'Print or scan this table QR so dine-in guests can order immediately.'}
                     </p>
                   </div>
                 </div>

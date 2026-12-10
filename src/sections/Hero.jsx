@@ -33,7 +33,7 @@ export default function Hero({ dish, dishIndex = 0, restaurant, status, onStartT
           <div className="hero-cta rise" style={{ '--d': 3 }}>
             <a href="#reservations" className="btn btn-primary btn-lg">{t('reserveTable')}</a>
             <button type="button" className="btn btn-outline btn-lg" onClick={onStartTableOrder}>
-              {isId ? 'Pesan di Meja (Tanpa Login)' : 'Order at Table (No Login)'}
+              {isId ? 'Pesan di Meja' : 'Order at Table'}
             </button>
             <a href="#menu" className="btn btn-quiet btn-lg">
               {t('heroExplore')}

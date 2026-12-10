@@ -163,9 +163,9 @@ export default function Checkout({ open, onClose, onOrderComplete, tableNumber =
         </div>
       ) : (
         <>
-          <p className="hero-eyebrow">{orderMode === 'dinein' ? (isId ? 'PESAN OFFLINE · TANPA LOGIN' : 'DINE-IN QR ORDER · NO LOGIN') : t('secureCheckout')}</p>
+          <p className="hero-eyebrow">{orderMode === 'dinein' ? (isId ? 'PESAN DI MEJA' : 'DINE-IN ORDER') : t('secureCheckout')}</p>
           <h2 id="checkout-title" className="dialog-title">{orderMode === 'dinein' ? (isId ? 'Pesan langsung dari meja.' : 'Order right from your table.') : t('checkoutTitle')}</h2>
-          <p className="modal-copy">{orderMode === 'dinein' ? (isId ? 'Tidak perlu login. Masukkan nama & nomor meja, pesanan langsung diteruskan ke dapur/kasir.' : 'No login required. Enter your name & table number to send your order to the kitchen/cashier.') : t('checkoutSubtitle')}</p>
+          <p className="modal-copy">{orderMode === 'dinein' ? (isId ? 'Masukkan nama & nomor meja, pesanan langsung diteruskan ke dapur dan kasir.' : 'Enter your name & table number to send your order to the kitchen and cashier.') : t('checkoutSubtitle')}</p>
 
           <div className="checkout-mode-tabs" role="tablist" aria-label={isId ? 'Metode pesan' : 'Order mode'}>
             <button
@@ -175,7 +175,7 @@ export default function Checkout({ open, onClose, onOrderComplete, tableNumber =
               className={`chip ${orderMode === 'dinein' ? 'is-active' : ''}`}
               onClick={() => setOrderMode('dinein')}
             >
-              {isId ? 'Pesan Meja / Kasir (Tanpa Login)' : 'Table / Cashier (No Login)'}
+              {isId ? 'Pesan Meja / Kasir' : 'Table / Cashier'}
             </button>
             <button
               type="button"
