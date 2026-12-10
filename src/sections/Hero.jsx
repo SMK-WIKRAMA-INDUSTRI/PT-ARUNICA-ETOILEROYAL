@@ -15,7 +15,7 @@ const DECOR = [
   { type: 'salt', x: '30%', y: '88%', size: 88, rot: 0, depth: 0.5, spin: 20, hideSm: true }
 ];
 
-export default function Hero({ dish, dishIndex = 0, restaurant, status }) {
+export default function Hero({ dish, dishIndex = 0, restaurant, status, onStartTableOrder }) {
   const { t, isId } = useI18n();
   const { totalSeats, remainingSeats } = useSeatStats(restaurant?.totalSeats ?? 60);
   const plateSrc = `${import.meta.env.BASE_URL}hero-plate.jpg`;
@@ -32,7 +32,10 @@ export default function Hero({ dish, dishIndex = 0, restaurant, status }) {
           <p className="hero-sub rise" style={{ '--d': 2 }}>{t('heroSub')}</p>
           <div className="hero-cta rise" style={{ '--d': 3 }}>
             <a href="#reservations" className="btn btn-primary btn-lg">{t('reserveTable')}</a>
-            <a href="#menu" className="btn btn-outline btn-lg">
+            <button type="button" className="btn btn-outline btn-lg" onClick={onStartTableOrder}>
+              {isId ? 'Pesan di Meja (Tanpa Login)' : 'Order at Table (No Login)'}
+            </button>
+            <a href="#menu" className="btn btn-quiet btn-lg">
               {t('heroExplore')}
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
             </a>

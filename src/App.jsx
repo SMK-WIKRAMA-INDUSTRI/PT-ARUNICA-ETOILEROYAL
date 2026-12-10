@@ -443,8 +443,16 @@ export default function App() {
             <div className="container table-order-banner-inner">
               <span>
                 ✦ {lang === 'ID'
-                  ? `Mode Pesan Meja #${tableNumber} (Tanpa Login) — Pilih hidangan lalu langsung Checkout.`
-                  : `Table #${tableNumber} Order Mode (No Login) — Pick your dishes and Checkout directly.`}
+                  ? `Mode Pesan di Restoran (Tanpa Login & Tanpa Reservasi) · Meja:`
+                  : `Dine-In Order Mode (No Login, No Reservation) · Table:`}
+                {' '}
+                <input
+                  type="text"
+                  value={tableNumber}
+                  onChange={(e) => updateTableNumber(e.target.value)}
+                  aria-label={lang === 'ID' ? 'Nomor Meja' : 'Table Number'}
+                  style={{ width: '76px', padding: '2px 8px', borderRadius: '6px', border: '1px solid var(--border)', background: 'var(--bg)', color: 'inherit' }}
+                />
               </span>
               <div className="table-order-banner-actions">
                 <a href="#menu" className="btn btn-primary btn-sm">{lang === 'ID' ? 'Pilih Menu' : 'Browse Menu'}</a>
@@ -455,7 +463,16 @@ export default function App() {
             </div>
           </div>
         )}
-        <Hero dish={heroDish} dishIndex={Math.max(0, menu.indexOf(heroDish))} restaurant={restaurant} status={status} />
+        <Hero
+          dish={heroDish}
+          dishIndex={Math.max(0, menu.indexOf(heroDish))}
+          restaurant={restaurant}
+          status={status}
+          onStartTableOrder={() => {
+            if (!tableNumber) updateTableNumber('1');
+            document.getElementById('menu')?.scrollIntoView({ behavior: 'smooth' });
+          }}
+        />
 
         <MenuSection
           menu={menu}

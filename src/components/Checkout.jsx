@@ -14,7 +14,7 @@ export default function Checkout({ open, onClose, onOrderComplete, tableNumber =
   const { user } = useAuth();
   const { lines, subtotalEur, clear } = useCart();
   const { products, localizeDish } = useCatalog();
-  const [orderMode, setOrderMode] = useState(tableNumber ? 'dinein' : 'online');
+  const [orderMode, setOrderMode] = useState(tableNumber || !user ? 'dinein' : 'online');
   const [tableInput, setTableInput] = useState(tableNumber || '');
   const [customer, setCustomer] = useState({ name: '', email: '', phone: '' });
   const [notes, setNotes] = useState('');
@@ -30,6 +30,8 @@ export default function Checkout({ open, onClose, onOrderComplete, tableNumber =
     if (tableNumber) {
       setOrderMode('dinein');
       setTableInput(tableNumber);
+    } else if (!user) {
+      setOrderMode('dinein');
     }
     getPaymentConfig().then(setConfig);
     setCustomer((current) => ({
