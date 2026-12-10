@@ -5,7 +5,16 @@ import { imageFallbackUrl, imageFor } from '../foodImages.js';
 import { useI18n } from '../i18n.jsx';
 import { useAuth } from '../lib/auth.jsx';
 import { useCatalog } from '../lib/catalog.jsx';
-import { fetchAdminBookings, fetchAdminOrders, readLocalBookings, readLocalOrders, updateBookingStatus } from '../lib/orders.js';
+import {
+  fetchAdminBookings,
+  fetchAdminOrders,
+  readLocalBookings,
+  readLocalOrders,
+  syncLocalToSupabase,
+  updateBookingStatus,
+  writeLocalBookings,
+  writeLocalOrders
+} from '../lib/orders.js';
 import { navigate } from '../lib/router.js';
 import { isSupabaseConfigured, supabase } from '../lib/supabase.js';
 import { clearLocalActivityLogs, loadActivityLogs, logUserActivity } from '../lib/activityLog.js';
@@ -97,27 +106,44 @@ export default function AdminApp() {
     toastTimer.current = setTimeout(() => setToast(''), 3600);
   }, []);
 
-  const load = useCallback(() => {
+  const load = useCallback((syncUp = false) => {
     setLoading(true);
     setRemoteError('');
-    Promise.allSettled([fetchAdminOrders(), fetchAdminBookings(), loadActivityLogs(120)]).then(([remoteOrders, remoteBookings, logs]) => {
+    Promise.allSettled([fetchAdminOrders(), fetchAdminBookings(), loadActivityLogs(120)]).then(async ([remoteOrders, remoteBookings, logs]) => {
       if (remoteOrders.status === 'rejected') setRemoteError(remoteOrders.reason?.message || 'Failed to load orders from Supabase.');
       else if (remoteBookings.status === 'rejected') setRemoteError(remoteBookings.reason?.message || 'Failed to load bookings from Supabase.');
-      setOrders(mergeLocal(remoteOrders.status === 'fulfilled' ? remoteOrders.value : [], readLocalOrders(), 'orderRef'));
-      setBookings(mergeLocal(remoteBookings.status === 'fulfilled' ? remoteBookings.value : [], readLocalBookings(), 'bookingRef'));
+
+      const remoteOrdersList = remoteOrders.status === 'fulfilled' ? remoteOrders.value : [];
+      const remoteBookingsList = remoteBookings.status === 'fulfilled' ? remoteBookings.value : [];
+
+      if (syncUp && user && !user.isDemo && isSupabaseConfigured) {
+        const { pushedOrders, pushedBookings } = await syncLocalToSupabase(user, remoteOrdersList, remoteBookingsList);
+        if (pushedOrders || pushedBookings) {
+          notify(lang === 'ID'
+            ? `Sinkronisasi selesai: +${pushedOrders} order, +${pushedBookings} booking ke Supabase`
+            : `Synced +${pushedOrders} orders, +${pushedBookings} bookings to Supabase`);
+        }
+      }
+
+      const mergedOrders = mergeLocal(remoteOrdersList, readLocalOrders(), 'orderRef');
+      const mergedBookings = mergeLocal(remoteBookingsList, readLocalBookings(), 'bookingRef');
+      setOrders(mergedOrders);
+      setBookings(mergedBookings);
+      writeLocalOrders(mergedOrders);
+      writeLocalBookings(mergedBookings);
       setActivities(logs.status === 'fulfilled' ? logs.value : []);
       setLoading(false);
     });
-  }, []);
+  }, [user, lang, notify]);
 
   useEffect(() => {
     if (!isAdmin) return undefined;
-    load();
+    load(true);
 
-    const onBookingsUpdated = () => load();
+    const onBookingsUpdated = () => load(false);
     const onActivitiesUpdated = () => loadActivityLogs(120).then(setActivities);
     const onStorage = (event) => {
-      if (event.key === 'etoile.bookings' || event.key === 'etoile.orders') load();
+      if (event.key === 'etoile.bookings' || event.key === 'etoile.orders') load(false);
       if (event.key === 'etoile.activities') onActivitiesUpdated();
     };
     window.addEventListener('etoile:bookings-updated', onBookingsUpdated);
@@ -127,8 +153,9 @@ export default function AdminApp() {
     let channel = null;
     if (isSupabaseConfigured && supabase) {
       channel = supabase
-        .channel('admin-bookings-live')
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, () => load())
+        .channel('admin-live-sync')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, () => load(false))
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, () => load(false))
         .subscribe();
     }
 
@@ -369,8 +396,12 @@ export default function AdminApp() {
             <b>{navItems.find((item) => item.id === section)?.label}</b>
           </div>
           <div className="admin-topbar-actions">
-            <span className="admin-source" title={t('storageSource')}>{source === 'supabase' ? 'Supabase' : source === 'demo' ? t('demoData') : 'Local'}</span>
-            <button type="button" className="btn btn-quiet btn-sm" onClick={load}>{loading ? '…' : `↻ ${t('refresh')}`}</button>
+            <span className="admin-source" title={t('storageSource')}>
+              {isSupabaseConfigured && user && !user.isDemo ? 'Supabase ↔ Local' : source === 'supabase' ? 'Supabase' : source === 'demo' ? t('demoData') : 'Local'}
+            </span>
+            <button type="button" className="btn btn-quiet btn-sm" onClick={() => load(true)}>
+              {loading ? '…' : `↻ ${lang === 'ID' ? 'Sinkronkan' : t('refresh')}`}
+            </button>
           </div>
         </header>
 

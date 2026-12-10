@@ -69,6 +69,10 @@ export function saveLocalOrder(order) {
   return write(ORDERS_KEY, [order, ...current]);
 }
 
+export function writeLocalOrders(orders) {
+  return write(ORDERS_KEY, Array.isArray(orders) ? orders.slice(0, 100) : []);
+}
+
 export function updateLocalOrder(orderRef, patch) {
   const next = read(ORDERS_KEY).map((order) => order.orderRef === orderRef ? { ...order, ...patch } : order);
   write(ORDERS_KEY, next);
@@ -131,6 +135,42 @@ export function saveLocalBooking(booking) {
     window.dispatchEvent(new CustomEvent('etoile:bookings-updated', { detail: booking }));
   } catch { /* ignore */ }
   return next;
+}
+
+export function writeLocalBookings(bookings) {
+  return write(BOOKINGS_KEY, Array.isArray(bookings) ? bookings.slice(0, 100) : []);
+}
+
+export async function syncLocalToSupabase(user, remoteOrders = [], remoteBookings = []) {
+  if (!isSupabaseConfigured || !supabase || !user || user.isDemo) {
+    return { pushedOrders: 0, pushedBookings: 0 };
+  }
+  const remoteOrderRefs = new Set(remoteOrders.map((o) => o.orderRef));
+  const remoteBookingKeys = new Set(
+    remoteBookings.map((b) => b.bookingRef || `${b.guestEmail}|${b.bookingDate}|${b.bookingTime}`)
+  );
+
+  let pushedOrders = 0;
+  for (const order of readLocalOrders()) {
+    if (order?.orderRef && !remoteOrderRefs.has(order.orderRef)) {
+      const ok = await pushOrderToSupabase(order);
+      if (ok) pushedOrders += 1;
+    }
+  }
+
+  let pushedBookings = 0;
+  for (const booking of readLocalBookings()) {
+    const key = booking?.bookingRef || `${booking?.guestEmail}|${booking?.bookingDate}|${booking?.bookingTime}`;
+    const alreadyExists = remoteBookingKeys.has(key) || remoteBookings.some(
+      (b) => b.guestEmail === booking.guestEmail && b.bookingDate === booking.bookingDate && b.bookingTime === booking.bookingTime
+    );
+    if (booking?.guestEmail && !alreadyExists) {
+      const ok = await pushBookingToSupabase(booking, user);
+      if (ok) pushedBookings += 1;
+    }
+  }
+
+  return { pushedOrders, pushedBookings };
 }
 
 export async function pushBookingToSupabase(booking, user) {
