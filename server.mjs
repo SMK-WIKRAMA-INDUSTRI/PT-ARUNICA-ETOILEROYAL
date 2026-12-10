@@ -198,8 +198,8 @@ function buildSystemPrompt(lang, currency, catalog = DEFAULT_CATALOG) {
     'Only recommend items and facts from the menu below. Never invent availability, ingredients, allergens or guarantees.',
     'Reservation requests are not confirmed until the restaurant replies. Ask at most one short follow-up when preferences are unclear.',
     id
-      ? 'Balas dengan objek JSON yang valid, persis: {"text":"jawaban Anda di sini","recommendedIds":["id1","id2"]}. Gunakan maksimal tiga ID menu yang persis dari daftar di bawah. Jangan sertakan teks di luar JSON.'
-      : 'Reply with a valid JSON object, exactly: {"text":"your answer here","recommendedIds":["id1","id2"]}. Use at most three exact menu IDs from the list below. Do not include text outside the JSON.',
+      ? 'Balas dengan objek JSON yang valid, persis: {"text":"jawaban Anda di sini","recommendedIds":["id1","id2"],"action":null,"choices":["pilihan 1","pilihan 2"]}. Gunakan maksimal tiga ID menu yang persis dari daftar di bawah. Jika user meminta checkout/bayar set action ke "checkout" (atau "open_cart" untuk melihat keranjang) dan berikan maksimal 3 pilihan aksi singkat di choices. Jangan sertakan teks di luar JSON.'
+      : 'Reply with a valid JSON object, exactly: {"text":"your answer here","recommendedIds":["id1","id2"],"action":null,"choices":["choice 1","choice 2"]}. Use at most three exact menu IDs from the list below. If the user asks to checkout/pay set action to "checkout" (or "open_cart" to view cart) and provide up to 3 short next-step options in choices. Do not include text outside the JSON.',
     `Restaurant: ${restaurant.name}, ${restaurant.address}.`,
     `Hours: ${hours}.`,
     `Menu:\n${menu}`
@@ -281,13 +281,6 @@ async function handleConcierge(req, res) {
     return;
   }
 
-  // Pipe the provider SSE stream through so the browser can render tokens while
-  // they are being generated instead of waiting for a full completion.
-  res.writeHead(200, {
-    'Content-Type': 'text/event-stream; charset=utf-8',
-    'Cache-Control': 'no-cache, no-transform',
-    'Access-Control-Allow-Origin': ALLOWED_ORIGIN
-  });
   const reader = upstream.body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
@@ -322,24 +315,31 @@ async function handleConcierge(req, res) {
   if (!streamFailed) {
     try { await reader.cancel(); } catch { /* ignore */ }
   }
-  res.end('data: [DONE]\n\n');
 
   const content = String(raw || '').trim();
   if (!content) {
-    // Nothing was generated; the client will fall back to the grounded reply.
+    send(res, 502, { error: 'The concierge service returned an empty reply.' });
     return;
   }
 
   let text = content;
   let recommendedIds = [];
+  let action = null;
+  let choices = [];
   try {
     const parsed = JSON.parse(content.replace(/^```(?:json)?\s*|\s*```$/g, ''));
     if (typeof parsed?.text === 'string' && parsed.text.trim()) text = parsed.text.trim();
     if (Array.isArray(parsed?.recommendedIds)) recommendedIds = extractIds(parsed.recommendedIds, validIds);
+    if (parsed?.action === 'checkout' || parsed?.action === 'open_cart') action = parsed.action;
+    if (Array.isArray(parsed?.choices)) {
+      choices = parsed.choices.filter((c) => typeof c === 'string' && c.trim()).slice(0, 3);
+    }
   } catch {
     // Plain-text fallback: still safe, just without recommendation cards.
     text = content.replace(/recommendedIds\s*:\s*\[[^\]]*\]/i, '').trim();
   }
+
+  send(res, 200, { text, recommendedIds, action, choices });
 }
 
 // ── Midtrans sandbox payment proxy ──────────────────────────────────────────

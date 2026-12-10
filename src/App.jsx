@@ -3,6 +3,7 @@ import { localizeFaq, localizeHours } from './data.js';
 import { getServiceStatus } from './hours.js';
 import { askConcierge, groundedReply, isLive } from './concierge.js';
 import { ensureChatSession, loadChatMessages, saveChatMessage } from './lib/chatStore.js';
+import { logUserActivity } from './lib/activityLog.js';
 import { isSupabaseConfigured } from './lib/supabase.js';
 import { useAuth } from './lib/auth.jsx';
 import { useCart } from './lib/cart.jsx';
@@ -11,6 +12,7 @@ import { navigate } from './lib/router.js';
 import { useReveal, useScrollScenes } from './hooks.js';
 import { CURRENCY_OPTIONS, LANGUAGES, useI18n } from './i18n.jsx';
 import AuthModal from './components/AuthModal.jsx';
+import AccountModal from './components/AccountModal.jsx';
 import CartDrawer from './components/CartDrawer.jsx';
 import Checkout from './components/Checkout.jsx';
 import Concierge from './Concierge.jsx';
@@ -40,15 +42,55 @@ export default function App() {
   const [status, setStatus] = useState(() => getServiceStatus());
   const [modalDish, setModalDish] = useState(null);
 
-  const [form, setForm] = useState({
+  const RESERVATION_DRAFT_KEY = 'etoile.reservationDraft';
+  const defaultForm = {
     name: '', email: '', phone: '', date: '', time: '19:30',
     guests: '2 Guests', seating: 'Le Grand Salon', dishId: '', notes: ''
+  };
+
+  const [form, setForm] = useState(() => {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(RESERVATION_DRAFT_KEY) || 'null');
+      return saved && typeof saved === 'object' ? { ...defaultForm, ...saved } : defaultForm;
+    } catch {
+      return defaultForm;
+    }
   });
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(RESERVATION_DRAFT_KEY, JSON.stringify(form));
+    } catch { /* ignore storage errors */ }
+  }, [form]);
 
   const [toast, setToast] = useState(null);
   const toastTimer = useRef(null);
   const [authModal, setAuthModal] = useState({ open: false, reason: '' });
+  const [accountOpen, setAccountOpen] = useState(false);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [tableNumber, setTableNumber] = useState(() => {
+    if (typeof window === 'undefined') return '';
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const fromUrl = (params.get('table') || params.get('meja') || '').trim();
+      if (fromUrl) {
+        window.sessionStorage.setItem('etoile.tableNumber', fromUrl);
+        return fromUrl;
+      }
+      return window.sessionStorage.getItem('etoile.tableNumber') || '';
+    } catch {
+      return '';
+    }
+  });
+
+  const updateTableNumber = useCallback((value) => {
+    const clean = String(value || '').trim();
+    setTableNumber(clean);
+    try {
+      if (clean) window.sessionStorage.setItem('etoile.tableNumber', clean);
+      else window.sessionStorage.removeItem('etoile.tableNumber');
+    } catch { /* ignore */ }
+  }, []);
 
   const initialRecommendations = useMemo(() => {
     const picks = activeProducts.filter((dish) => dish.chefRecommended).slice(0, 2).map((dish) => dish.id);
@@ -161,9 +203,11 @@ export default function App() {
   const addToCart = (dish) => {
     addItem(dish);
     showToast(`${dish.name} ${t('addedToCart')}`);
+    logUserActivity({ type: 'cart', action: 'Menambah hidangan ke keranjang', detail: dish.name, userEmail: user?.email });
   };
 
   const doSignOut = async () => {
+    logUserActivity({ type: 'auth', action: 'User keluar (sign out)', userEmail: user?.email });
     await signOut();
     showToast(t('continueAsGuest'));
   };
@@ -205,15 +249,28 @@ export default function App() {
       const timeout = setTimeout(() => controller.abort(), 15000);
       const sid = sessionIdRef.current;
       if (sid) saveChatMessage(sid, { role: 'user', content: clean, lang, currency });
+      logUserActivity({ type: 'chat', action: 'Mengirim pesan ke AI Concierge', detail: clean, userEmail: user?.email });
       const push = (r) => {
         setProvider(r.provider);
         setMessages((prev) => {
           const next = [...prev];
           const last = next[next.length - 1];
           if (last?.role === 'assistant') {
-            next[next.length - 1] = { ...last, content: r.text, recommendedIds: r.recommendedIds };
+            next[next.length - 1] = {
+              ...last,
+              content: r.text,
+              recommendedIds: r.recommendedIds,
+              action: r.action || null,
+              choices: r.choices || [],
+            };
           } else {
-            next.push({ role: 'assistant', content: r.text, recommendedIds: r.recommendedIds });
+            next.push({
+              role: 'assistant',
+              content: r.text,
+              recommendedIds: r.recommendedIds,
+              action: r.action || null,
+              choices: r.choices || [],
+            });
           }
           return next;
         });
@@ -329,10 +386,15 @@ export default function App() {
             </button>
             {user ? (
               <>
-                <span className="account-chip hide-sm" title={`${t('signedInAs')} ${user.email}`}>
+                <button
+                  type="button"
+                  className="account-chip hide-sm"
+                  onClick={() => setAccountOpen(true)}
+                  title={`${t('signedInAs')} ${user.email}`}
+                >
                   <span className="account-avatar" aria-hidden="true">{(user.full_name || user.email || 'E').charAt(0).toUpperCase()}</span>
-                  <span>{isAdmin ? t('roleAdmin') : t('roleMember')}</span>
-                </span>
+                  <span>{isAdmin ? t('roleAdmin') : (lang === 'ID' ? 'Akun & Struk' : 'Account & QR')}</span>
+                </button>
                 {isAdmin && (
                   <button type="button" className="btn btn-quiet btn-sm hide-sm admin-link" onClick={() => navigate('admin')}>{t('adminBadge')}</button>
                 )}
@@ -362,6 +424,9 @@ export default function App() {
             {user ? (
               <>
                 <p className="nav-mobile-user">{t('signedInAs')} {user.email}</p>
+                <button type="button" className="btn btn-quiet" onClick={() => { setNavOpen(false); setAccountOpen(true); }}>
+                  {lang === 'ID' ? 'Akun & Struk QR' : 'Account & QR Receipts'}
+                </button>
                 {isAdmin && <button type="button" className="btn" onClick={() => { setNavOpen(false); navigate('admin'); }}>{t('adminBadge')} · {t('dashboard')}</button>}
                 <button type="button" className="btn" onClick={() => { setNavOpen(false); doSignOut(); }}>{t('signOut')}</button>
               </>
@@ -373,7 +438,41 @@ export default function App() {
       </header>
 
       <main id="main">
-        <Hero dish={heroDish} dishIndex={Math.max(0, menu.indexOf(heroDish))} restaurant={restaurant} status={status} />
+        {tableNumber && (
+          <div className="table-order-banner" role="region" aria-label={lang === 'ID' ? 'Mode Pesan Meja' : 'Table Order Mode'}>
+            <div className="container table-order-banner-inner">
+              <span>
+                ✦ {lang === 'ID'
+                  ? `Mode Pesan di Restoran (Tanpa Login & Tanpa Reservasi) · Meja:`
+                  : `Dine-In Order Mode (No Login, No Reservation) · Table:`}
+                {' '}
+                <input
+                  type="text"
+                  value={tableNumber}
+                  onChange={(e) => updateTableNumber(e.target.value)}
+                  aria-label={lang === 'ID' ? 'Nomor Meja' : 'Table Number'}
+                  style={{ width: '76px', padding: '2px 8px', borderRadius: '6px', border: '1px solid var(--border)', background: 'var(--bg)', color: 'inherit' }}
+                />
+              </span>
+              <div className="table-order-banner-actions">
+                <a href="#menu" className="btn btn-primary btn-sm">{lang === 'ID' ? 'Pilih Menu' : 'Browse Menu'}</a>
+                <button type="button" className="btn btn-quiet btn-sm" onClick={() => updateTableNumber('')}>
+                  {lang === 'ID' ? 'Tutup' : 'Exit'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+        <Hero
+          dish={heroDish}
+          dishIndex={Math.max(0, menu.indexOf(heroDish))}
+          restaurant={restaurant}
+          status={status}
+          onStartTableOrder={() => {
+            if (!tableNumber) updateTableNumber('1');
+            document.getElementById('menu')?.scrollIntoView({ behavior: 'smooth' });
+          }}
+        />
 
         <MenuSection
           menu={menu}
@@ -406,6 +505,8 @@ export default function App() {
         </section>
 
         <Visit restaurant={restaurant} hours={hours} faq={faq} />
+
+
       </main>
 
       <footer className="site-footer">
@@ -419,7 +520,12 @@ export default function App() {
           </div>
           <div className="footer-side">
             <p className="meta">{t('footerHours')}</p>
-            <p className="meta">{t('footerRights')}</p>
+            <p className="meta">
+              {t('footerRights')} ·{' '}
+              <button type="button" className="link-button" onClick={() => navigate('docs')}>
+                {lang === 'ID' ? 'Dokumentasi Proyek' : 'Project Docs'}
+              </button>
+            </p>
           </div>
         </div>
       </footer>
@@ -427,11 +533,24 @@ export default function App() {
       <DishModal dish={modalDish} onClose={() => setModalDish(null)} onReserve={reserveWith} onAdd={addToCart} />
 
       <CartDrawer open={cartOpen} onClose={closeCart} onCheckout={() => setCheckoutOpen(true)} />
-      <Checkout open={checkoutOpen} onClose={() => setCheckoutOpen(false)} />
+      <Checkout
+        open={checkoutOpen}
+        onClose={() => setCheckoutOpen(false)}
+        tableNumber={tableNumber}
+        onTableChange={updateTableNumber}
+      />
       <AuthModal
         open={authModal.open}
         reason={authModal.reason}
         onClose={() => setAuthModal({ open: false, reason: '' })}
+      />
+      <AccountModal
+        open={accountOpen}
+        onClose={() => setAccountOpen(false)}
+        user={user}
+        lang={lang}
+        restaurant={restaurant}
+        onDeleted={(booking) => showToast(lang === 'ID' ? `Reservasi ${booking.bookingRef} dihapus` : `Reservation ${booking.bookingRef} deleted`)}
       />
 
       {cartCount > 0 && !cartOpen && !checkoutOpen && (
@@ -460,6 +579,7 @@ export default function App() {
         typing={typing}
         error={chatError}
         providerLabel={providerLabel}
+        cartCount={cartCount}
         onSend={sendPrompt}
         onAppendMessage={(role, content) => {
           setMessages((prev) => [...prev, { role, content }]);
@@ -469,6 +589,17 @@ export default function App() {
         onUpdateAssistantMessage={updateAssistantMessage}
         onPickDish={setModalDish}
         onAddDish={reserveWith}
+        onAddToCart={addToCart}
+        onOpenCart={() => {
+          setChatOpen(false);
+          openCart();
+          logUserActivity({ type: 'cart', action: 'Membuka keranjang dari Concierge', userEmail: user?.email });
+        }}
+        onOpenCheckout={() => {
+          setChatOpen(false);
+          setCheckoutOpen(true);
+          logUserActivity({ type: 'checkout', action: 'Membuka Checkout dari Concierge', detail: `${cartCount} item`, userEmail: user?.email });
+        }}
       />
 
       {toast && (

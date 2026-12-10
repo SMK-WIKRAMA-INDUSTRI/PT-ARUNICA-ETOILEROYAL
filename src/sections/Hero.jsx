@@ -1,6 +1,7 @@
 import { Decor, Garnish } from '../components/Garnish.jsx';
 import { imageFallbackUrl, imageFor } from '../foodImages.js';
 import { useI18n } from '../i18n.jsx';
+import { useSeatStats } from '../lib/seats.js';
 
 // Ingredients scattered around the hero. Higher depth = moves faster on scroll
 // and with the pointer, which gives the layered parallax feel.
@@ -14,9 +15,10 @@ const DECOR = [
   { type: 'salt', x: '30%', y: '88%', size: 88, rot: 0, depth: 0.5, spin: 20, hideSm: true }
 ];
 
-export default function Hero({ dish, dishIndex = 0, restaurant, status }) {
-  const { t } = useI18n();
-  const plateSrc = dish ? imageFor(dish, dishIndex, 1000) : (restaurant?.heroImage || imageFallbackUrl());
+export default function Hero({ dish, dishIndex = 0, restaurant, status, onStartTableOrder }) {
+  const { t, isId } = useI18n();
+  const { totalSeats, remainingSeats } = useSeatStats(restaurant?.totalSeats ?? 60);
+  const plateSrc = `${import.meta.env.BASE_URL}hero-plate.jpg`;
 
   return (
     <section id="top" className="scene hero-scene" data-scene data-pointer aria-labelledby="hero-title">
@@ -30,14 +32,17 @@ export default function Hero({ dish, dishIndex = 0, restaurant, status }) {
           <p className="hero-sub rise" style={{ '--d': 2 }}>{t('heroSub')}</p>
           <div className="hero-cta rise" style={{ '--d': 3 }}>
             <a href="#reservations" className="btn btn-primary btn-lg">{t('reserveTable')}</a>
-            <a href="#menu" className="btn btn-outline btn-lg">
+            <button type="button" className="btn btn-outline btn-lg" onClick={onStartTableOrder}>
+              {isId ? 'Pesan di Meja (Tanpa Login)' : 'Order at Table (No Login)'}
+            </button>
+            <a href="#menu" className="btn btn-quiet btn-lg">
               {t('heroExplore')}
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
             </a>
           </div>
           <ul className="hero-trust rise" style={{ '--d': 4 }}>
             <li><span className={`status-dot ${status.open ? 'is-open' : ''}`} aria-hidden="true" />{status.label}</li>
-            <li>{t('heroSeats')}</li>
+            <li>{isId ? `Sisa ${remainingSeats} / ${totalSeats} kursi` : `${remainingSeats} / ${totalSeats} seats available`}</li>
           </ul>
         </div>
 
@@ -45,15 +50,17 @@ export default function Hero({ dish, dishIndex = 0, restaurant, status }) {
           <span className="hero-ring" />
           <div className="hero-plate-wrap">
             <div className="hero-plate">
-              <img
-                src={plateSrc}
-                alt=""
-                width="1000"
-                height="1000"
-                fetchpriority="high"
-                draggable="false"
-                onError={(event) => { event.currentTarget.src = imageFallbackUrl(); }}
-              />
+              <div className="hero-plate-inner">
+                <img
+                  src={plateSrc}
+                  alt="Signature grilled steak"
+                  width="1000"
+                  height="1000"
+                  fetchpriority="high"
+                  draggable="false"
+                  onError={(event) => { event.currentTarget.src = imageFallbackUrl(); }}
+                />
+              </div>
             </div>
           </div>
           <span className="hero-ramekin"><Garnish type="ramekin" /></span>

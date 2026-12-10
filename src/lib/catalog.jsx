@@ -23,7 +23,8 @@ const DEFAULT_PROFILE = {
   email: RESTAURANT.email,
   dressCode: RESTAURANT.dressCode,
   dressCodeId: RESTAURANT.dressCodeId,
-  heroImage: ''
+  heroImage: '',
+  totalSeats: 60
 };
 
 const DEFAULT_CATEGORIES = CATEGORIES.map((id, index) => ({
@@ -107,7 +108,8 @@ function normalizeProfile(row) {
     taglineId: asText(row?.tagline_id ?? row?.taglineId),
     dressCode: asText(row?.dress_code ?? row?.dressCode),
     dressCodeId: asText(row?.dress_code_id ?? row?.dressCodeId),
-    heroImage: asText(row?.hero_image ?? row?.heroImage)
+    heroImage: asText(row?.hero_image ?? row?.heroImage),
+    totalSeats: Math.max(0, Number(row?.total_seats ?? row?.totalSeats ?? DEFAULT_PROFILE.totalSeats) || 0)
   };
 }
 
@@ -157,6 +159,7 @@ const profilePayload = (row) => ({
   dress_code: nullable(row.dressCode),
   dress_code_id: nullable(row.dressCodeId),
   hero_image: nullable(row.heroImage),
+  total_seats: Math.max(0, Number(row.totalSeats) || 0),
   updated_at: new Date().toISOString()
 });
 
@@ -226,7 +229,12 @@ export function CatalogProvider({ children }) {
     const next = normalizeProfile({ ...profile, ...patch, id: 'main' });
     setProfile(next); writeLocal(KEYS.profile, next);
     if (isSupabaseConfigured && supabase) {
-      const { error } = await supabase.from('restaurant_profile').upsert(profilePayload(next));
+      const payload = profilePayload(next);
+      let { error } = await supabase.from('restaurant_profile').upsert(payload);
+      if (error && /total_seats/i.test(error.message || '')) {
+        const { total_seats: _ignored, ...withoutSeats } = payload;
+        ({ error } = await supabase.from('restaurant_profile').upsert(withoutSeats));
+      }
       if (error) remember(error); else setSyncError('');
     }
     return next;

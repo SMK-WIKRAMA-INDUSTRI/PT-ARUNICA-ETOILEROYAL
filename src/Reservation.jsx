@@ -1,7 +1,10 @@
 import { useMemo, useState, useEffect } from 'react';
+import Dialog from './components/Dialog.jsx';
 import { useI18n } from './i18n.jsx';
 import { useCatalog } from './lib/catalog.jsx';
 import { pushBookingToSupabase, saveLocalBooking } from './lib/orders.js';
+import { logUserActivity } from './lib/activityLog.js';
+import { parseGuestCount, useSeatStats } from './lib/seats.js';
 
 const SALON = 'Salon Privé Royal';
 const BIG_PARTY = '8–16 Guests (Salon Privé Royal)';
@@ -32,13 +35,16 @@ export default function Reservation({ form, setForm, lang, currency, user, onReq
   const { t, fmt, isId } = useI18n();
   const { products, localizeDish, localizeRestaurant } = useCatalog();
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState({});
   const [prepared, setPrepared] = useState(false);
+  const [confirmedBooking, setConfirmedBooking] = useState(null);
   const [period, setPeriod] = useState('dinner');
   const today = useMemo(localToday, []);
   const times = useMemo(() => timesFor(form.date), [form.date]);
   const closed = form.date && times.length === 0;
   const availableTimes = times.filter((time) => period === 'lunch' ? time < '16:00' : time >= '16:00');
   const restaurant = localizeRestaurant(lang);
+  const { totalSeats, remainingSeats } = useSeatStats(restaurant?.totalSeats ?? 60);
   const dish = localizeDish(products.find((m) => m.id === form.dishId) || products[0], lang, currency);
 
   useEffect(() => {
@@ -51,7 +57,20 @@ export default function Reservation({ form, setForm, lang, currency, user, onReq
     }
   }, [availableTimes, form.date, form.time, period, setForm]);
 
-  const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
+  const clearFieldError = (key) => {
+    setFieldErrors((prev) => {
+      if (!prev[key]) return prev;
+      const next = { ...prev };
+      delete next[key];
+      if (Object.keys(next).length === 0) setError('');
+      return next;
+    });
+  };
+
+  const set = (key) => (e) => {
+    setForm({ ...form, [key]: e.target.value });
+    clearFieldError(key);
+  };
   const setGuests = (e) => {
     const guests = e.target.value;
     setForm({ ...form, guests, seating: guests === BIG_PARTY ? SALON : form.seating === SALON ? SEATING[0] : form.seating });
@@ -70,21 +89,69 @@ export default function Reservation({ form, setForm, lang, currency, user, onReq
     return index < 0 ? value : (isId ? SEATING_ID[index] : SEATING[index]);
   };
 
+  const validateForm = () => {
+    const nextErrors = {};
+    const name = form.name.trim();
+    const email = form.email.trim();
+    const phone = form.phone.trim();
+
+    if (!name) nextErrors.name = t('fieldRequiredName');
+    if (!email) {
+      nextErrors.email = t('fieldRequiredEmail');
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      nextErrors.email = t('fieldInvalidEmail');
+    }
+    if (!phone) {
+      nextErrors.phone = t('fieldRequiredPhone');
+    } else if (phone.replace(/\D/g, '').length < 6) {
+      nextErrors.phone = t('fieldInvalidPhone');
+    }
+    if (!form.date) {
+      nextErrors.date = t('fieldRequiredDate');
+    } else if (closed) {
+      nextErrors.date = t('errorClosedMonday');
+    } else if (form.date < today) {
+      nextErrors.date = t('errorPastDate');
+    }
+    if (!closed && !form.time) {
+      nextErrors.time = t('fieldRequiredTime');
+    }
+    const requestedSeats = parseGuestCount(form.guests);
+    if (totalSeats > 0 && requestedSeats > remainingSeats) {
+      nextErrors.guests = isId
+        ? `Kursi tidak mencukupi. Sisa ${remainingSeats} dari ${totalSeats} kursi.`
+        : `Not enough seats available. ${remainingSeats} of ${totalSeats} seats left.`;
+    }
+
+    const fieldOrder = [
+      ['name', 'r-name'],
+      ['email', 'r-email'],
+      ['phone', 'r-phone'],
+      ['date', 'r-date'],
+      ['time', 'r-time']
+    ];
+    const firstMatch = fieldOrder.find(([key]) => nextErrors[key]);
+    const hasEmptyRequired = !name || !email || !phone || !form.date;
+    let topError = '';
+    if (firstMatch) {
+      if (hasEmptyRequired) topError = t('errorRequired');
+      else topError = nextErrors[firstMatch[0]];
+    }
+
+    return { nextErrors, topError, firstInvalidId: firstMatch?.[1] || null };
+  };
+
   const submit = (e) => {
     e.preventDefault();
     setPrepared(false);
-    if (!form.name.trim() || !form.email.trim() || !form.phone.trim() || !form.date) {
-      setError(t('errorRequired'));
+    const { nextErrors, topError, firstInvalidId } = validateForm();
+    if (Object.keys(nextErrors).length > 0) {
+      setFieldErrors(nextErrors);
+      setError(topError);
+      if (firstInvalidId) document.getElementById(firstInvalidId)?.focus();
       return;
     }
-    if (closed) {
-      setError(t('errorClosedMonday'));
-      return;
-    }
-    if (form.date < today) {
-      setError(t('errorPastDate'));
-      return;
-    }
+    setFieldErrors({});
     // Booking is a long-term commitment: members only. Food orders stay guest-friendly.
     if (!user) {
       setError(t('bookingLoginBody'));
@@ -108,6 +175,12 @@ export default function Reservation({ form, setForm, lang, currency, user, onReq
     };
     saveLocalBooking(booking);
     pushBookingToSupabase(booking, user);
+    logUserActivity({
+      type: 'reservation',
+      action: 'Mengirim reservasi meja',
+      detail: `${booking.guests} · ${booking.bookingDate} ${booking.bookingTime} (${booking.seating})`,
+      userEmail: user?.email || booking.guestEmail,
+    });
     const body = [
       t('reservationRequest'),
       '',
@@ -120,8 +193,14 @@ export default function Reservation({ form, setForm, lang, currency, user, onReq
       `${t('dishOfInterest')}: ${dish.name} (${fmt(dish.price)})`,
       `${t('notes')}: ${form.notes || t('none')}`
     ].join('\n');
-    window.location.href = `mailto:${restaurant.email}?subject=${encodeURIComponent(t('reservationRequest'))}&body=${encodeURIComponent(body)}`;
+    const mailtoHref = `mailto:${restaurant.email}?subject=${encodeURIComponent(t('reservationRequest'))}&body=${encodeURIComponent(body)}`;
     setPrepared(true);
+    setConfirmedBooking({
+      booking,
+      dishName: dish.name,
+      dishPrice: fmt(dish.price),
+      mailtoHref
+    });
   };
 
   return (
@@ -146,7 +225,9 @@ export default function Reservation({ form, setForm, lang, currency, user, onReq
         <div className="schedule-picker">
           <div className="schedule-heading">
             <div><p className="hero-eyebrow">{t('pickService')}</p><h3>{t('chooseSeating')}</h3></div>
-            <span className="schedule-note">{t('confirmedPersonally')}</span>
+            <span className="schedule-note">
+              {t('confirmedPersonally')} · {isId ? `Sisa ${remainingSeats}/${totalSeats} kursi` : `${remainingSeats}/${totalSeats} seats left`}
+            </span>
           </div>
           <div className="schedule-cards">
             <button type="button" className="schedule-card" aria-pressed={period === 'lunch'} disabled={Boolean(closed) || Boolean(form.date && new Date(`${form.date}T12:00:00`).getDay() !== 6)} onClick={() => { setPeriod('lunch'); if (times.includes('12:00')) setForm((f) => ({ ...f, time: '12:00' })); }}>
@@ -168,29 +249,80 @@ export default function Reservation({ form, setForm, lang, currency, user, onReq
 
         <div className="field-row">
           <div className="field">
-            <label htmlFor="r-name">{t('fullName')}</label>
-            <input id="r-name" type="text" autoComplete="name" value={form.name} onChange={set('name')} placeholder={t('yourName')} required />
+            <label htmlFor="r-name">{t('fullName')} <span className="req-mark" aria-hidden="true">*</span></label>
+            <input
+              id="r-name"
+              type="text"
+              autoComplete="name"
+              value={form.name}
+              onChange={set('name')}
+              placeholder={t('yourName')}
+              aria-invalid={Boolean(fieldErrors.name)}
+              aria-describedby={fieldErrors.name ? 'r-name-error' : undefined}
+              required
+            />
+            {fieldErrors.name && <span id="r-name-error" className="field-error">{fieldErrors.name}</span>}
           </div>
           <div className="field">
-            <label htmlFor="r-email">{t('email')}</label>
-            <input id="r-email" type="email" autoComplete="email" value={form.email} onChange={set('email')} placeholder="email@example.com" required />
+            <label htmlFor="r-email">{t('email')} <span className="req-mark" aria-hidden="true">*</span></label>
+            <input
+              id="r-email"
+              type="email"
+              autoComplete="email"
+              value={form.email}
+              onChange={set('email')}
+              placeholder="email@example.com"
+              aria-invalid={Boolean(fieldErrors.email)}
+              aria-describedby={fieldErrors.email ? 'r-email-error' : undefined}
+              required
+            />
+            {fieldErrors.email && <span id="r-email-error" className="field-error">{fieldErrors.email}</span>}
           </div>
         </div>
 
         <div className="field-row three">
           <div className="field">
-            <label htmlFor="r-phone">{t('phone')}</label>
-            <input id="r-phone" type="tel" autoComplete="tel" value={form.phone} onChange={set('phone')} placeholder="+352 …" required />
+            <label htmlFor="r-phone">{t('phone')} <span className="req-mark" aria-hidden="true">*</span></label>
+            <input
+              id="r-phone"
+              type="tel"
+              autoComplete="tel"
+              value={form.phone}
+              onChange={set('phone')}
+              placeholder="+352 …"
+              aria-invalid={Boolean(fieldErrors.phone)}
+              aria-describedby={fieldErrors.phone ? 'r-phone-error' : undefined}
+              required
+            />
+            {fieldErrors.phone && <span id="r-phone-error" className="field-error">{fieldErrors.phone}</span>}
           </div>
           <div className="field">
-            <label htmlFor="r-date">{t('dateLabel')}</label>
-            <input id="r-date" type="date" min={today} value={form.date} onChange={set('date')} required />
+            <label htmlFor="r-date">{t('dateLabel')} <span className="req-mark" aria-hidden="true">*</span></label>
+            <input
+              id="r-date"
+              type="date"
+              min={today}
+              value={form.date}
+              onChange={set('date')}
+              aria-invalid={Boolean(fieldErrors.date)}
+              aria-describedby={fieldErrors.date ? 'r-date-error' : undefined}
+              required
+            />
+            {fieldErrors.date && <span id="r-date-error" className="field-error">{fieldErrors.date}</span>}
           </div>
           <div className="field">
-            <label htmlFor="r-time">{t('seatingTime')}</label>
-            <select id="r-time" value={form.time} onChange={set('time')} disabled={closed}>
+            <label htmlFor="r-time">{t('seatingTime')} <span className="req-mark" aria-hidden="true">*</span></label>
+            <select
+              id="r-time"
+              value={form.time}
+              onChange={set('time')}
+              disabled={closed}
+              aria-invalid={Boolean(fieldErrors.time)}
+              aria-describedby={fieldErrors.time ? 'r-time-error' : undefined}
+            >
               {closed ? <option>{t('closedMondays')}</option> : availableTimes.map((time) => <option key={time}>{time}</option>)}
             </select>
+            {fieldErrors.time && <span id="r-time-error" className="field-error">{fieldErrors.time}</span>}
           </div>
         </div>
 
@@ -246,6 +378,37 @@ export default function Reservation({ form, setForm, lang, currency, user, onReq
           </p>
         )}
       </aside>
+
+      <Dialog
+        open={Boolean(confirmedBooking)}
+        onClose={() => setConfirmedBooking(null)}
+        titleId="booking-success-title"
+        className="booking-success-dialog"
+      >
+        {confirmedBooking && (
+          <div className="booking-success-content">
+            <div className="booking-success-badge" aria-hidden="true">✓</div>
+            <h2 id="booking-success-title" className="booking-success-title">{t('bookingPopupTitle')}</h2>
+            <p className="booking-success-sub">{t('bookingPopupSubtitle')}</p>
+            <dl className="facts booking-success-facts">
+              <div><dt>{t('bookingRefLabel')}</dt><dd><strong>{confirmedBooking.booking.bookingRef}</strong></dd></div>
+              <div><dt>{t('guest')}</dt><dd>{confirmedBooking.booking.guestName}</dd></div>
+              <div><dt>{t('when')}</dt><dd>{confirmedBooking.booking.bookingDate} · {confirmedBooking.booking.bookingTime}</dd></div>
+              <div><dt>{t('party')}</dt><dd>{confirmedBooking.booking.guests}, {confirmedBooking.booking.seating}</dd></div>
+              <div><dt>{t('dish')}</dt><dd>{confirmedBooking.dishName} ({confirmedBooking.dishPrice})</dd></div>
+              <div><dt>{t('bookingStatusLabel')}</dt><dd><span className="status-badge status-requested">{t('bookingStatusRequested')}</span></dd></div>
+            </dl>
+            <div className="booking-success-actions">
+              <button type="button" className="btn btn-primary" onClick={() => setConfirmedBooking(null)}>
+                {t('close')}
+              </button>
+              <a className="btn btn-quiet" href={confirmedBooking.mailtoHref}>
+                {t('openEmailApp')}
+              </a>
+            </div>
+          </div>
+        )}
+      </Dialog>
     </div>
   );
 }

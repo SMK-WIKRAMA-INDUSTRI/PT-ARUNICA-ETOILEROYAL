@@ -30,15 +30,36 @@ const CHECKING_DELAY_MS = 1000;
 const STILL_CHECKING_DELAY_MS = 6000;
 const DEEPGRAM_SPEAK_URL = 'https://api.deepgram.com/v2/speak?model=flux-fitri-id&encoding=mp3';
 const MAX_CALL_SECONDS = 300;
-import { LANGUAGES, useI18n } from './i18n.jsx';
+import { useI18n } from './i18n.jsx';
+import { logUserActivity } from './lib/activityLog.js';
 import { askConcierge } from './concierge.js';
-import { imageFallbackUrl, imageFor } from './foodImages.js';
-import { useCatalog } from './lib/catalog.jsx';
 import { useDialog } from './hooks.js';
+import ChatHeader from './components/concierge/ChatHeader.jsx';
+import ChatMessage from './components/concierge/ChatMessage.jsx';
+import QuickPrompt from './components/concierge/QuickPrompt.jsx';
+import ChatInput from './components/concierge/ChatInput.jsx';
 
-export default function Concierge({ open, onClose, lang, onLang, currency, messages, typing, error, providerLabel, onSend, onAppendMessage, onUpdateAssistantMessage, onPickDish, onAddDish }) {
-  const { t, fmt } = useI18n();
-  const { products, localizeDish } = useCatalog();
+export default function Concierge({
+  open,
+  onClose,
+  lang,
+  onLang,
+  currency,
+  messages,
+  typing,
+  error,
+  providerLabel,
+  cartCount = 0,
+  onSend,
+  onAppendMessage,
+  onUpdateAssistantMessage,
+  onPickDish,
+  onAddDish,
+  onAddToCart,
+  onOpenCart,
+  onOpenCheckout,
+}) {
+  const { t } = useI18n();
   const panelRef = useRef(null);
   const inputRef = useRef(null);
   const endRef = useRef(null);
@@ -75,7 +96,26 @@ export default function Concierge({ open, onClose, lang, onLang, currency, messa
   // Every hook must run before this early return (rules of hooks).
   if (!open) return null;
 
-  const quickPrompts = [t('quick1'), t('quick2'), t('quick3'), t('quick4')];
+  const quickPrompts = [
+    t('quick1'),
+    t('quick2'),
+    t('quick3'),
+    t('quick4'),
+    lang === 'ID' ? 'Bantu saya checkout' : 'Help me checkout',
+  ];
+
+  const handleChoiceSelect = (choice) => {
+    const q = String(choice || '').toLowerCase();
+    if ((q.includes('lihat keranjang') || q.includes('view cart')) && onOpenCart) {
+      onOpenCart();
+      return;
+    }
+    if ((q.includes('buka checkout') || q.includes('proceed to checkout') || q === 'checkout') && cartCount > 0 && onOpenCheckout) {
+      onOpenCheckout();
+      return;
+    }
+    onSend?.(choice);
+  };
 
   const submit = (e) => {
     e.preventDefault();
@@ -247,10 +287,57 @@ export default function Concierge({ open, onClose, lang, onLang, currency, messa
     return response;
   };
 
-  const playAudio = (audio) => new Promise((resolve, reject) => {
-    audio.addEventListener('ended', resolve, { once: true });
-    audio.addEventListener('error', reject, { once: true });
-    audio.play().catch(reject);
+  const playAudio = (audio, text, onStart, onProgress) => new Promise((resolve, reject) => {
+    const words = String(text || '').trim().split(/\s+/).filter(Boolean);
+    let started = false;
+    let lastCount = 0;
+    let rafId = 0;
+    let timerId = 0;
+
+    const emitProgress = () => {
+      if (!started || !words.length) return;
+      const duration = Number.isFinite(audio.duration) && audio.duration > 0
+        ? audio.duration
+        : Math.max(1.2, words.length * 0.35);
+      const ratio = Math.min(1, Math.max(0, audio.currentTime / duration));
+      const count = Math.max(1, Math.min(words.length, Math.ceil(ratio * words.length)));
+      if (count !== lastCount) {
+        lastCount = count;
+        onProgress?.(words.slice(0, count).join(' '));
+      }
+    };
+
+    const cleanup = () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      if (timerId) clearInterval(timerId);
+      audio.removeEventListener('timeupdate', emitProgress);
+    };
+
+    audio.addEventListener('ended', () => {
+      cleanup();
+      if (started && words.length) onProgress?.(words.join(' '));
+      resolve();
+    }, { once: true });
+
+    audio.addEventListener('error', (err) => {
+      cleanup();
+      reject(err);
+    }, { once: true });
+
+    audio.addEventListener('timeupdate', emitProgress);
+
+    Promise.resolve(audio.play())
+      .then(() => {
+        started = true;
+        const initial = words.length ? words[0] : text;
+        lastCount = words.length ? 1 : 0;
+        onStart?.(initial);
+        timerId = setInterval(emitProgress, 60);
+      })
+      .catch((err) => {
+        cleanup();
+        reject(err);
+      });
   });
 
   const getAgentAudio = async (apiKey, text) => {
@@ -265,21 +352,21 @@ export default function Concierge({ open, onClose, lang, onLang, currency, messa
 
   // Ngomongkan seluruh kalimat dalam satu TTS request (di-cache per teks) supaya
   // jawaban pelanggan tidak menunggu request suara per kata.
-  const speak = async (text, onSubtitle) => {
+  const speak = async (text, onStart, onSubtitle) => {
     const clean = String(text || '').trim();
     if (!clean) return '';
     const apiKey = getDeepgramKeyForCall();
     const audioUrl = await getAgentAudio(apiKey, clean);
     if (callStatusRef.current === 'off') return clean;
     const audio = new Audio(audioUrl);
-    if (onSubtitle) onSubtitle(clean);
     setCallState('speaking');
-    await playAudio(audio);
+    logUserActivity({ type: 'voice_call', action: 'Memulai panggilan suara dengan AI Sommelier' });
+    await playAudio(audio, clean, onStart, onSubtitle);
     return clean;
   };
 
-  const agentSays = async (text, onSubtitle) => {
-    try { await speak(text, onSubtitle); }
+  const agentSays = async (text, onStart, onSubtitle) => {
+    try { await speak(text, onStart, onSubtitle); }
     catch (e) { endCall(e.message); return; }
     if (callStatusRef.current !== 'off') resumeListening();
   };
@@ -320,18 +407,23 @@ export default function Concierge({ open, onClose, lang, onLang, currency, messa
     const thanksLines = THANKS_FOR_WAITING_LINES_BY_LANG[activeLang];
     const stillLine = STILL_CHECKING_LINE_BY_LANG[activeLang];
 
+    const startAssistantLine = (initial) => {
+      setCallTranscript(initial);
+      onAppendMessage?.('assistant', initial);
+    };
+    const updateAssistantLine = (content) => {
+      setCallTranscript(content);
+      onUpdateAssistantMessage?.(content);
+    };
+
     let waited = false;
     let chosenChecking = '';
     if (needsChecking(question) && !(await settlesWithin(replyPromise, CHECKING_DELAY_MS))) {
       waited = true;
       chosenChecking = pickRandom(checkingLines);
-      setCallTranscript(chosenChecking);
-      onAppendMessage?.('assistant', chosenChecking);
-      await speak(chosenChecking, (content) => { setCallTranscript(content); onUpdateAssistantMessage?.(content); });
+      await speak(chosenChecking, startAssistantLine, updateAssistantLine);
       if (callStatusRef.current !== 'off' && !(await settlesWithin(replyPromise, STILL_CHECKING_DELAY_MS))) {
-        setCallTranscript(stillLine);
-        onAppendMessage?.('assistant', stillLine);
-        await speak(stillLine, (content) => { setCallTranscript(content); onUpdateAssistantMessage?.(content); });
+        await speak(stillLine, startAssistantLine, updateAssistantLine);
       }
     }
 
@@ -344,16 +436,13 @@ export default function Concierge({ open, onClose, lang, onLang, currency, messa
       const errMsg = lang === 'ID'
         ? `Maaf Kak, saya belum bisa menjawab sekarang.${detail} Coba tanyakan lagi ya.`
         : `Sorry, I couldn't answer that right now.${detail} Please try again.`;
-      setCallTranscript(errMsg);
-      onAppendMessage?.('assistant', errMsg);
-      if (callStatusRef.current !== 'off') await speak(errMsg, (content) => { setCallTranscript(content); onUpdateAssistantMessage?.(content); });
+      if (callStatusRef.current !== 'off') await speak(errMsg, startAssistantLine, updateAssistantLine);
       if (callStatusRef.current !== 'off') resumeListening();
       return;
     }
     if (waited) reply = `${pickRandom(thanksLines)} ${reply}`;
-    onAppendMessage?.('assistant', reply);
     setCallTranscript('');
-    if (callStatusRef.current !== 'off') await agentSays(reply, (content) => { setCallTranscript(content); onUpdateAssistantMessage?.(content); });
+    if (callStatusRef.current !== 'off') await agentSays(reply, startAssistantLine, updateAssistantLine);
   };
 
   const handleCallMessage = (event) => {
@@ -424,10 +513,14 @@ export default function Concierge({ open, onClose, lang, onLang, currency, messa
     c.durationTimer = setInterval(() => setCallDuration((d) => d + 1), 1000);
     c.timer = setTimeout(() => endCall(), MAX_CALL_SECONDS * 1000);
     setCallState('speaking');
+    logUserActivity({ type: 'voice_call', action: 'Memulai panggilan suara dengan AI Sommelier' });
     // greeting
     const greeting = buildGreeting();
-    onAppendMessage?.('assistant', greeting);
-    await agentSays(greeting, (content) => { setCallTranscript(content); onUpdateAssistantMessage?.(content); });
+    await agentSays(
+      greeting,
+      (initial) => { setCallTranscript(initial); onAppendMessage?.('assistant', initial); },
+      (content) => { setCallTranscript(content); onUpdateAssistantMessage?.(content); }
+    );
   };
 
   const endCall = (errorMsg) => {
@@ -451,137 +544,121 @@ export default function Concierge({ open, onClose, lang, onLang, currency, messa
 
   return (
     <section ref={panelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="ÉTOILE AI Sommelier" className="concierge">
-      <header className="concierge-head">
-        <div className="concierge-identity">
-          <div className="sommelier-mark" aria-hidden="true"><span>✦</span></div>
-          <div>
-            <p className="concierge-kicker">ÉTOILE ROYALE · AI SOMMELIER</p>
-            <h2 className="concierge-title">{t('chatTitle')}</h2>
-            <p className="concierge-sub">{providerLabel}</p>
-          </div>
-        </div>
-        <div className="concierge-tools">
-          {LANGUAGES.map((l) => (
-            <button key={l.code} type="button" className="btn btn-quiet btn-sm" aria-pressed={lang === l.code} onClick={() => onLang(l.code)}>
-              {l.short}
-            </button>
-          ))}
-          <button type="button" className={`btn btn-quiet btn-sm ${callStatus !== 'off' ? 'is-active' : ''}`} onClick={handlePhone} aria-label="Telepon" title="Telepon">
-            {callStatus !== 'off' ? '📞' : '☎'}
-          </button>
-          <button type="button" className="btn btn-quiet btn-sm" onClick={onClose}>
-            {t('close')}
-          </button>
-        </div>
-      </header>
+      <ChatHeader
+        lang={lang}
+        onLang={onLang}
+        providerLabel={providerLabel}
+        callStatus={callStatus}
+        onPhone={handlePhone}
+        onClose={onClose}
+      />
 
       {callStatus !== 'off' && (
-        <div className="call-bar" role="status" aria-live="polite">
-          <div className="call-status-text">
-            <strong>{callStatus === 'connecting' ? 'Menghubungkan…' : callStatus === 'listening' ? 'Mendengarkan…' : callStatus === 'thinking' ? 'Berpikir…' : 'Berbicara…'}</strong>
-            <span>{callTranscript || (callStatus === 'listening' ? 'Silakan bicara.' : '')}</span>
+        <div className={`call-bar call-stage is-${callStatus}`} role="status" aria-live="polite">
+          <div className="concierge-composer-inner call-stage-inner">
+            <div className="call-stage-head">
+              <span className="call-stage-name">ÉTOILE AI Sommelier</span>
+              <span className="call-stage-timer">
+                {Math.floor(callDuration / 60)}:{String(callDuration % 60).padStart(2, '0')}
+              </span>
+            </div>
+
+            <div className={`call-orb-wrap is-${callStatus}`} aria-hidden="true">
+              <span className="call-orb-ring call-orb-ring-1" />
+              <span className="call-orb-ring call-orb-ring-2" />
+              <div className="call-orb">
+                <div className="call-orb-core" />
+                <div className="call-wave">
+                  <i /><i /><i /><i /><i />
+                </div>
+              </div>
+            </div>
+
+            <div className="call-status-text">
+              <strong>
+                {callStatus === 'connecting'
+                  ? (lang === 'ID' ? 'Menghubungkan…' : 'Connecting…')
+                  : callStatus === 'listening'
+                    ? (lang === 'ID' ? 'Mendengarkan…' : 'Listening…')
+                    : callStatus === 'thinking'
+                      ? (lang === 'ID' ? 'Berpikir…' : 'Thinking…')
+                      : (lang === 'ID' ? 'Berbicara…' : 'Speaking…')}
+              </strong>
+              <p className="call-subtitle">
+                {callTranscript || (callStatus === 'listening' ? (lang === 'ID' ? 'Silakan bicara…' : 'Speak now…') : '')}
+              </p>
+            </div>
+
+            <div className="call-controls">
+              <button
+                type="button"
+                className="call-hangup-btn"
+                onClick={() => endCall()}
+                aria-label={lang === 'ID' ? 'Akhiri panggilan' : 'End call'}
+                title={lang === 'ID' ? 'Akhiri panggilan' : 'End call'}
+              >
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91" />
+                  <line x1="23" y1="1" x2="1" y2="23" />
+                </svg>
+              </button>
+            </div>
           </div>
-          <div className="call-meta">
-            <span>{Math.floor(callDuration / 60)}:{String(callDuration % 60).padStart(2, '0')}</span>
-            <button type="button" className="btn btn-primary btn-sm" onClick={() => endCall()}>Akhiri panggilan</button>
-          </div>
-          {callError && <p className="chat-error" role="alert">{callError}</p>}
+          {callError && <p className="concierge-composer-inner chat-error" role="alert">{callError}</p>}
         </div>
       )}
 
       <div className="chat-log" role="log" aria-live="polite" aria-label="Conversation">
-        {messages.map((m, i) => (
-          <div key={i} className={`msg msg-${m.role}`}>
-            <p>{m.content}</p>
-            {m.role === 'assistant' && m.recommendedIds?.length > 0 && (
-              <div className="recommendation-grid">
-                {m.recommendedIds.slice(0, 3).map((id, recommendationIndex) => {
-                  const dish = localizeDish(products.find((d) => d.id === id), lang, currency);
-                  return dish?.name ? (
-                    <article key={id} className="recommendation-card">
-                      <div className="recommendation-image">
-                        <img
-                          src={imageFor(dish, recommendationIndex)}
-                          alt="" width="420" height="280" loading="lazy"
-                          onError={(event) => { event.currentTarget.src = imageFallbackUrl(); }}
-                        />
-                        <span>{t('chefTable')} · 0{recommendationIndex + 1}</span>
-                      </div>
-                      <div className="recommendation-copy">
-                        <div className="recommendation-title"><h3>{dish.name}</h3><b>{fmt(dish.price)}</b></div>
-                        <p>{dish.flavorProfile}</p>
-                        <span className="recommendation-temp">{t('bestAt')} · {dish.recommendedTemp}</span>
-                      </div>
-                      <div className="recommendation-actions">
-                        <button type="button" className="btn btn-quiet btn-sm" onClick={() => onPickDish(dish)}>{t('explore')}</button>
-                        <button type="button" className="btn btn-primary btn-sm" onClick={() => onAddDish(dish)}>{t('addToReservation')}</button>
-                      </div>
-                    </article>
-                  ) : null;
-                })}
-              </div>
-            )}
-          </div>
-        ))}
-        {typing && <p className="chat-status"><span className="typing-orbit" aria-hidden="true"><i /><i /><i /></span>{t('typing')}</p>}
-        {error && (
-          <p className="chat-error" role="alert">
-            {error} {t('errorSuffix')}
-          </p>
-        )}
-        <div ref={endRef} />
+        <div className="chat-log-inner">
+          {messages.map((m, i) => (
+            <ChatMessage
+              key={i}
+              message={m}
+              lang={lang}
+              currency={currency}
+              cartCount={cartCount}
+              onPickDish={onPickDish}
+              onAddDish={onAddDish}
+              onAddToCart={onAddToCart}
+              onOpenCart={onOpenCart}
+              onOpenCheckout={onOpenCheckout}
+              onSelectChoice={handleChoiceSelect}
+            />
+          ))}
+          {typing && (
+            <p className="chat-status">
+              <span className="typing-orbit" aria-hidden="true"><i /><i /><i /></span>
+              {t('typing')}
+            </p>
+          )}
+          {error && (
+            <p className="chat-error" role="alert">
+              {error} {t('errorSuffix')}
+            </p>
+          )}
+          <div ref={endRef} />
+        </div>
       </div>
 
       {callStatus === 'off' && (
-        <div className="quick-prompts">
-          {quickPrompts.map((q) => (
-            <button key={q} type="button" className="chip" disabled={typing} onClick={() => onSend(q)}>
-              {q}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {callStatus === 'off' && (
-      <form ref={formRef} className="chat-form" onSubmit={submit}>
-        <label htmlFor="concierge-input" className="sr-only">{t('messageLabel')}</label>
-        <input
-          id="concierge-input"
-          ref={inputRef}
-          type="text"
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          placeholder={t('placeholder')}
-          autoComplete="off"
-          readOnly={voiceStatus === 'recording' || voiceStatus === 'transcribing'}
-        />
-        <button
-          type="button"
-          className="btn btn-quiet btn-sm mic-btn"
-          style={{ padding: '0.45rem', minWidth: 'unset' }}
-          onClick={handleMic}
-          disabled={voiceStatus === 'connecting' || voiceStatus === 'transcribing' || typing}
-          aria-label={voiceStatus === 'recording' ? 'Stop recording' : 'Record voice'}
-          title={voiceStatus === 'recording' ? 'Stop' : 'Mic'}
-        >
-         {voiceStatus === 'recording' ? (
-            <svg aria-hidden="true" viewBox="0 0 24 24" width="26" height="26" style={{ width: 26, height: 26 }} fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2" /></svg>
-          ) : (
-            <svg aria-hidden="true" viewBox="0 0 24 24" width="26" height="26" style={{ width: 26, height: 26 }} fill="none" stroke="currentColor" strokeWidth="2.2"><rect x="9" y="2.5" width="6" height="12" rx="3" /><path d="M5 11.5a7 7 0 0 0 14 0M12 18.5V22M8 22h8" /></svg>
-          )}
-        </button>
-        <button type="submit" className="btn btn-primary" disabled={typing || !draft.trim() || voiceStatus === 'recording'}>
-          {t('send')}
-        </button>
-      </form>
-      )}
-
-      {(voiceStatus !== 'idle' || voiceError) && (
-        <p className="chat-status" role="status" aria-live="polite">
-          {voiceError || (voiceStatus === 'connecting' ? (t('voiceConnecting') || 'Menyambungkan ke Deepgram…')
-            : voiceStatus === 'recording' ? (t('voiceRecording') || 'Merekam… tekan mic untuk berhenti.')
-            : voiceStatus === 'transcribing' ? (t('voiceTranscribing') || 'Menunggu teks terakhir…') : '')}
-        </p>
+        <>
+          <QuickPrompt
+            prompts={quickPrompts}
+            disabled={typing}
+            onSelect={onSend}
+          />
+          <ChatInput
+            formRef={formRef}
+            inputRef={inputRef}
+            draft={draft}
+            onDraftChange={setDraft}
+            onSubmit={submit}
+            onMic={handleMic}
+            typing={typing}
+            voiceStatus={voiceStatus}
+            voiceError={voiceError}
+          />
+        </>
       )}
     </section>
   );

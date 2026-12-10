@@ -71,7 +71,11 @@ export default function CartDrawer({ open, onClose, onCheckout }) {
                 <span>{t('subtotal')} <small>({count})</small></span>
                 <strong>{fmt(subtotalEur)}</strong>
               </div>
-              <p className="meta">{t('cartCurrencyNote')}</p>
+              <p className="meta">
+                {lang === 'ID'
+                  ? 'Bisa pesan langsung di meja tanpa login & tanpa reservasi.'
+                  : 'Order directly from your table without logging in or reserving.'}
+              </p>
               <button type="button" className="btn btn-primary btn-wide btn-pill" onClick={() => { onClose(); onCheckout(); }}>
                 {t('checkout')} →
               </button>

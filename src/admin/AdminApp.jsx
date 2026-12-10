@@ -1,16 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import QRCode from 'qrcode';
 import AuthModal from '../components/AuthModal.jsx';
 import { imageFallbackUrl, imageFor } from '../foodImages.js';
 import { useI18n } from '../i18n.jsx';
 import { useAuth } from '../lib/auth.jsx';
 import { useCatalog } from '../lib/catalog.jsx';
-import { fetchAdminBookings, fetchAdminOrders, readLocalBookings, readLocalOrders } from '../lib/orders.js';
+import { fetchAdminBookings, fetchAdminOrders, readLocalBookings, readLocalOrders, updateBookingStatus } from '../lib/orders.js';
 import { navigate } from '../lib/router.js';
+import { isSupabaseConfigured, supabase } from '../lib/supabase.js';
+import { clearLocalActivityLogs, loadActivityLogs, logUserActivity } from '../lib/activityLog.js';
+import { useSeatStats } from '../lib/seats.js';
 
 const STATUS_LABEL = {
   pending: 'Pending', paid: 'Paid', 'demo-paid': 'Demo paid', failed: 'Failed',
-  served: 'Served', cancelled: 'Cancelled', requested: 'Requested',
-  confirmed: 'Confirmed', declined: 'Declined'
+  served: 'Served', cancelled: 'Cancelled', requested: 'Proses',
+  confirmed: 'Accept', declined: 'Tolak'
 };
 
 const rupiah = (value) => `Rp ${new Intl.NumberFormat('id-ID').format(Number(value) || 0)}`;
@@ -50,6 +54,12 @@ export default function AdminApp() {
   const [section, setSection] = useState('overview');
   const [orders, setOrders] = useState([]);
   const [bookings, setBookings] = useState([]);
+  const [updatingBookingRef, setUpdatingBookingRef] = useState('');
+  const [qrTableNo, setQrTableNo] = useState('1');
+  const [tableQrUrl, setTableQrUrl] = useState('');
+  const [activities, setActivities] = useState([]);
+  const [activityFilter, setActivityFilter] = useState('all');
+  const [activitySearch, setActivitySearch] = useState('');
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState('');
   const toastTimer = useRef(null);
@@ -62,6 +72,24 @@ export default function AdminApp() {
 
   useEffect(() => { setProfileDraft(profile); }, [profile]);
 
+  const tableOrderLink = useMemo(() => {
+    const clean = String(qrTableNo || '1').trim() || '1';
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://ptarunica-etoile.vercel.app';
+    return `${origin}/?table=${encodeURIComponent(clean)}`;
+  }, [qrTableNo]);
+
+  useEffect(() => {
+    let cancelled = false;
+    QRCode.toDataURL(tableOrderLink, {
+      width: 220,
+      margin: 1,
+      color: { dark: '#11100f', light: '#ffffff' }
+    }).then((url) => {
+      if (!cancelled) setTableQrUrl(url);
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [tableOrderLink]);
+
   const notify = useCallback((message) => {
     setToast(message);
     clearTimeout(toastTimer.current);
@@ -70,23 +98,54 @@ export default function AdminApp() {
 
   const load = useCallback(() => {
     setLoading(true);
-    Promise.allSettled([fetchAdminOrders(), fetchAdminBookings()]).then(([remoteOrders, remoteBookings]) => {
+    Promise.allSettled([fetchAdminOrders(), fetchAdminBookings(), loadActivityLogs(120)]).then(([remoteOrders, remoteBookings, logs]) => {
       setOrders(mergeLocal(remoteOrders.status === 'fulfilled' ? remoteOrders.value : [], readLocalOrders(), 'orderRef'));
       setBookings(mergeLocal(remoteBookings.status === 'fulfilled' ? remoteBookings.value : [], readLocalBookings(), 'bookingRef'));
+      setActivities(logs.status === 'fulfilled' ? logs.value : []);
       setLoading(false);
     });
   }, []);
 
-  useEffect(() => { if (isAdmin) load(); }, [isAdmin, load]);
+  useEffect(() => {
+    if (!isAdmin) return undefined;
+    load();
+
+    const onBookingsUpdated = () => load();
+    const onActivitiesUpdated = () => loadActivityLogs(120).then(setActivities);
+    const onStorage = (event) => {
+      if (event.key === 'etoile.bookings' || event.key === 'etoile.orders') load();
+      if (event.key === 'etoile.activities') onActivitiesUpdated();
+    };
+    window.addEventListener('etoile:bookings-updated', onBookingsUpdated);
+    window.addEventListener('etoile:activities-updated', onActivitiesUpdated);
+    window.addEventListener('storage', onStorage);
+
+    let channel = null;
+    if (isSupabaseConfigured && supabase) {
+      channel = supabase
+        .channel('admin-bookings-live')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, () => load())
+        .subscribe();
+    }
+
+    return () => {
+      window.removeEventListener('etoile:bookings-updated', onBookingsUpdated);
+      window.removeEventListener('etoile:activities-updated', onActivitiesUpdated);
+      window.removeEventListener('storage', onStorage);
+      if (channel && supabase) supabase.removeChannel(channel);
+    };
+  }, [isAdmin, load]);
 
   const paidOrders = orders.filter((order) => ['paid', 'demo-paid', 'served'].includes(order.status));
   const revenue = paidOrders.reduce((sum, order) => sum + (Number(order.subtotalIdr) || 0), 0);
   const pendingOrders = orders.filter((order) => order.status === 'pending').length;
+  const seatStats = useSeatStats(profile.totalSeats, bookings);
 
   const navItems = useMemo(() => [
     { id: 'overview', label: t('dashboard'), icon: '▦' },
     { id: 'orders', label: t('ordersTab'), icon: '▤' },
     { id: 'bookings', label: t('bookingsTab'), icon: '◫' },
+    { id: 'activity', label: lang === 'ID' ? 'Aktivitas User' : 'User Activity', icon: '◉' },
     { id: 'categories', label: t('categories'), icon: '◈' },
     { id: 'products', label: t('products'), icon: '◇' },
     { id: 'settings', label: t('profileSettings'), icon: '⚙' }
@@ -194,23 +253,74 @@ export default function AdminApp() {
     );
   };
 
+  const changeBookingStatus = async (booking, nextStatus) => {
+    if (!booking?.bookingRef || booking.status === nextStatus) return;
+    setUpdatingBookingRef(booking.bookingRef);
+    try {
+      const result = await updateBookingStatus(booking, nextStatus);
+      setBookings((prev) => prev.map((b) => (
+        b.bookingRef === booking.bookingRef ? { ...b, status: nextStatus } : b
+      )));
+      const label = STATUS_LABEL[nextStatus] || nextStatus;
+      logUserActivity({
+        type: 'reservation',
+        action: `Admin mengubah status booking (${label})`,
+        detail: `${booking.bookingRef} · ${booking.guestName}`,
+        userEmail: user?.email || 'Admin',
+      });
+      if (result.supabaseSynced) {
+        notify(lang === 'ID' ? `Status ${booking.bookingRef} → ${label} (tersimpan di Supabase)` : `${booking.bookingRef} → ${label} (saved to Supabase)`);
+      } else if (result.reason && result.reason !== 'Supabase not configured') {
+        notify(lang === 'ID' ? `Tersimpan lokal (${label}), Supabase: ${result.reason}` : `Saved locally (${label}), Supabase: ${result.reason}`);
+      } else {
+        notify(`${booking.bookingRef} → ${label}`);
+      }
+    } catch (error) {
+      notify(error.message);
+    } finally {
+      setUpdatingBookingRef('');
+    }
+  };
+
   const renderBookings = (limit) => {
     const rows = limit ? bookings.slice(0, limit) : bookings;
+    const actions = [
+      { status: 'confirmed', label: 'Accept' },
+      { status: 'requested', label: 'Proses' },
+      { status: 'declined', label: 'Tolak' },
+    ];
     return (
       <div className="admin-list">
-        {rows.length ? rows.map((booking) => (
-          <article className="admin-row" key={booking.bookingRef}>
-            <div className="admin-row-main">
-              <b>{booking.guestName}</b>
-              <span className="meta">{booking.guestEmail} · {booking.guestPhone}</span>
-              <span className="meta">{booking.bookingDate} · {booking.bookingTime} · {booking.guests}</span>
-              <span className="meta">{booking.seating}{booking.dishId ? ` · ${localizeDish({ id: booking.dishId, name: booking.dishId }, lang).name}` : ''}</span>
-            </div>
-            <div className="admin-row-side">
-              <span className={`status-badge status-${booking.status || 'requested'}`}>{STATUS_LABEL[booking.status] || 'Requested'}</span>
-            </div>
-          </article>
-        )) : <p className="admin-empty">{t('noBookings')}</p>}
+        {rows.length ? rows.map((booking) => {
+          const currentStatus = booking.status || 'requested';
+          const busy = updatingBookingRef === booking.bookingRef;
+          return (
+            <article className="admin-row" key={booking.bookingRef}>
+              <div className="admin-row-main">
+                <b>{booking.guestName}</b>
+                <span className="meta">{booking.guestEmail} · {booking.guestPhone}</span>
+                <span className="meta">{booking.bookingDate} · {booking.bookingTime} · {booking.guests}</span>
+                <span className="meta">{booking.seating}{booking.dishId ? ` · ${localizeDish({ id: booking.dishId, name: booking.dishId }, lang).name}` : ''}</span>
+              </div>
+              <div className="admin-row-side">
+                <span className={`status-badge status-${currentStatus}`}>{STATUS_LABEL[currentStatus] || 'Proses'}</span>
+                <div className="admin-row-actions">
+                  {actions.map((act) => (
+                    <button
+                      key={act.status}
+                      type="button"
+                      className={`btn btn-sm ${currentStatus === act.status ? 'btn-primary' : 'btn-quiet'}`}
+                      disabled={busy || currentStatus === act.status}
+                      onClick={() => changeBookingStatus(booking, act.status)}
+                    >
+                      {act.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </article>
+          );
+        }) : <p className="admin-empty">{t('noBookings')}</p>}
       </div>
     );
   };
@@ -277,6 +387,7 @@ export default function AdminApp() {
                 <div className="admin-stat"><span>{t('paidOrders')}</span><b>{paidOrders.length}</b></div>
                 <div className="admin-stat"><span>{t('pendingOrders')}</span><b>{pendingOrders}</b></div>
                 <div className="admin-stat"><span>{t('bookingRequests')}</span><b>{bookings.length}</b></div>
+                <div className="admin-stat"><span>{lang === 'ID' ? 'Sisa Kursi' : 'Available Seats'}</span><b>{seatStats.remainingSeats} / {seatStats.totalSeats}</b></div>
                 <div className="admin-stat"><span>{t('products')}</span><b>{products.length}</b></div>
                 <div className="admin-stat"><span>{t('categories')}</span><b>{categories.length}</b></div>
               </div>
@@ -290,6 +401,28 @@ export default function AdminApp() {
                   {renderBookings(3)}
                 </section>
               </div>
+              <section className="admin-card">
+                <div className="admin-card-head">
+                  <h2>{lang === 'ID' ? 'Aktivitas User Terbaru' : 'Recent User Activity'}</h2>
+                  <button type="button" className="link-button" onClick={() => setSection('activity')}>{t('viewAll')} →</button>
+                </div>
+                {activities.length ? (
+                  <div className="admin-table">
+                    {activities.slice(0, 5).map((item) => (
+                      <div className="admin-table-row" key={item.id}>
+                        <div>
+                          <b>{item.action}</b>
+                          <span className="meta">{item.userEmail || 'Guest'} · {item.detail || item.path}</span>
+                        </div>
+                        <span className="status-badge">{item.type}</span>
+                        <span className="meta">{new Date(item.createdAt).toLocaleString()}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="meta">{lang === 'ID' ? 'Belum ada aktivitas tercatat.' : 'No user activity recorded yet.'}</p>
+                )}
+              </section>
               <div className="admin-card">
                 <h2>{t('quickActions')}</h2>
                 <div className="actions">
@@ -302,10 +435,49 @@ export default function AdminApp() {
           )}
 
           {section === 'orders' && (
-            <section className="admin-card">
-              <div className="admin-card-head"><h1 className="h2">{t('ordersTab')}</h1><button type="button" className="btn btn-quiet btn-sm" onClick={load}>{t('refresh')}</button></div>
-              {renderOrders()}
-            </section>
+            <>
+              <section className="admin-card admin-qr-card">
+                <div className="admin-card-head">
+                  <div>
+                    <h2 className="h2">{lang === 'ID' ? 'QR Code Pesan Meja (Offline Tanpa Login)' : 'Table QR Order Generator (No Login)'}</h2>
+                    <p className="lede">
+                      {lang === 'ID'
+                        ? 'Cetak atau scan QR ini di meja restoran agar tamu bisa langsung pesan makanan tanpa login.'
+                        : 'Print or scan this table QR so dine-in guests can order immediately without logging in.'}
+                    </p>
+                  </div>
+                </div>
+                <div className="admin-qr-body">
+                  <div className="admin-qr-controls">
+                    <label className="field">
+                      <span>{lang === 'ID' ? 'Nomor / Label Meja' : 'Table Number / Label'}</span>
+                      <input value={qrTableNo} onChange={(e) => setQrTableNo(e.target.value)} placeholder="1" />
+                    </label>
+                    <p className="meta"><code>{tableOrderLink}</code></p>
+                    <div className="actions">
+                      {tableQrUrl && (
+                        <a href={tableQrUrl} download={`qr-meja-${qrTableNo || '1'}.png`} className="btn btn-primary btn-sm">
+                          {lang === 'ID' ? 'Unduh QR Meja' : 'Download Table QR'}
+                        </a>
+                      )}
+                      <a href={tableOrderLink} target="_blank" rel="noreferrer" className="btn btn-quiet btn-sm">
+                        {lang === 'ID' ? 'Buka Link Meja ↗' : 'Open Table Link ↗'}
+                      </a>
+                    </div>
+                  </div>
+                  {tableQrUrl && (
+                    <div className="receipt-qr-box">
+                      <img src={tableQrUrl} alt={`QR Meja ${qrTableNo}`} width="160" height="160" className="receipt-qr-img" />
+                      <span className="receipt-qr-caption">{lang === 'ID' ? `Meja #${qrTableNo || '1'} · Scan & Pesan` : `Table #${qrTableNo || '1'} · Scan & Order`}</span>
+                    </div>
+                  )}
+                </div>
+              </section>
+              <section className="admin-card">
+                <div className="admin-card-head"><h1 className="h2">{t('ordersTab')}</h1><button type="button" className="btn btn-quiet btn-sm" onClick={load}>{t('refresh')}</button></div>
+                {renderOrders()}
+              </section>
+            </>
           )}
 
           {section === 'bookings' && (
@@ -314,6 +486,70 @@ export default function AdminApp() {
               {renderBookings()}
             </section>
           )}
+
+          {section === 'activity' && (() => {
+            const q = activitySearch.trim().toLowerCase();
+            const filtered = activities.filter((item) => {
+              if (activityFilter !== 'all' && item.type !== activityFilter) return false;
+              if (!q) return true;
+              return `${item.action} ${item.detail} ${item.userEmail} ${item.type}`.toLowerCase().includes(q);
+            });
+            const filterTypes = ['all', 'chat', 'voice_call', 'cart', 'checkout', 'auth', 'docs_view'];
+            return (
+              <section className="admin-card">
+                <div className="admin-card-head">
+                  <h1 className="h2">{lang === 'ID' ? 'Log Aktivitas User' : 'User Activity Log'}</h1>
+                  <div className="actions">
+                    <button type="button" className="btn btn-quiet btn-sm" onClick={load}>{t('refresh')}</button>
+                    <button
+                      type="button"
+                      className="btn btn-quiet btn-sm"
+                      onClick={() => { clearLocalActivityLogs(); load(); }}
+                    >
+                      {lang === 'ID' ? 'Bersihkan Log Lokal' : 'Clear Local Log'}
+                    </button>
+                  </div>
+                </div>
+                <div className="actions" style={{ marginBottom: '1rem', flexWrap: 'wrap' }}>
+                  {filterTypes.map((ft) => (
+                    <button
+                      key={ft}
+                      type="button"
+                      className={`chip ${activityFilter === ft ? 'is-active' : ''}`}
+                      onClick={() => setActivityFilter(ft)}
+                    >
+                      {ft === 'all' ? (lang === 'ID' ? 'Semua' : 'All') : ft}
+                    </button>
+                  ))}
+                  <input
+                    type="search"
+                    value={activitySearch}
+                    onChange={(e) => setActivitySearch(e.target.value)}
+                    placeholder={lang === 'ID' ? 'Cari user / aktivitas…' : 'Search user / activity…'}
+                    style={{ maxWidth: '240px' }}
+                  />
+                </div>
+                {filtered.length ? (
+                  <div className="admin-table">
+                    {filtered.map((item) => (
+                      <div className="admin-table-row" key={item.id}>
+                        <div>
+                          <b>{item.action}</b>
+                          <span className="meta">
+                            {item.userEmail || 'Guest'} · {item.path || '/'} {item.detail ? `· ${item.detail}` : ''}
+                          </span>
+                        </div>
+                        <span className="status-badge">{item.type}</span>
+                        <span className="meta">{new Date(item.createdAt).toLocaleString()}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="meta">{lang === 'ID' ? 'Tidak ada aktivitas yang cocok.' : 'No matching activity found.'}</p>
+                )}
+              </section>
+            );
+          })()}
 
           {section === 'categories' && (
             <div className="admin-split">
@@ -465,7 +701,16 @@ export default function AdminApp() {
                   <label className="field admin-span-2"><span>{t('taglineId')}</span><input value={profileDraft.taglineId} onChange={(e) => setProfileDraft({ ...profileDraft, taglineId: e.target.value })} /></label>
                   <label className="field admin-span-2"><span>{t('address')}</span><input value={profileDraft.address} onChange={(e) => setProfileDraft({ ...profileDraft, address: e.target.value })} /></label>
                   <label className="field"><span>{t('phone')}</span><input value={profileDraft.phone} onChange={(e) => setProfileDraft({ ...profileDraft, phone: e.target.value })} /></label>
-                  <label className="field"><span>{t('heroImage')}</span><input value={profileDraft.heroImage} placeholder="https://…" onChange={(e) => setProfileDraft({ ...profileDraft, heroImage: e.target.value })} /></label>
+                  <label className="field">
+                    <span>{lang === 'ID' ? 'Jumlah Total Kursi' : 'Total Seats'} ({lang === 'ID' ? `Terpesan ${seatStats.bookedSeats} · Sisa ${seatStats.remainingSeats}` : `Booked ${seatStats.bookedSeats} · Left ${seatStats.remainingSeats}`})</span>
+                    <input
+                      type="number"
+                      min="0"
+                      value={profileDraft.totalSeats ?? 60}
+                      onChange={(e) => setProfileDraft({ ...profileDraft, totalSeats: Math.max(0, Number(e.target.value) || 0) })}
+                    />
+                  </label>
+                  <label className="field admin-span-2"><span>{t('heroImage')}</span><input value={profileDraft.heroImage} placeholder="https://…" onChange={(e) => setProfileDraft({ ...profileDraft, heroImage: e.target.value })} /></label>
                   <label className="field admin-span-2"><span>{t('dressCode')}</span><textarea rows="2" value={profileDraft.dressCode} onChange={(e) => setProfileDraft({ ...profileDraft, dressCode: e.target.value })} /></label>
                   <label className="field admin-span-2"><span>{t('dressCodeId')}</span><textarea rows="2" value={profileDraft.dressCodeId} onChange={(e) => setProfileDraft({ ...profileDraft, dressCodeId: e.target.value })} /></label>
                 </div>
