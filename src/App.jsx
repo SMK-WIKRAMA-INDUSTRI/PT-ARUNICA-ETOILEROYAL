@@ -422,6 +422,14 @@ export default function App() {
                       type="button"
                       role="menuitem"
                       className="account-dropdown-item"
+                      onClick={() => { setAccountMenuOpen(false); navigate('account'); }}
+                    >
+                      {lang === 'ID' ? 'Halaman Akun & Status' : 'Account & Status Page'}
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="account-dropdown-item"
                       onClick={() => { setAccountMenuOpen(false); setAccountOpen(true); }}
                     >
                       {lang === 'ID' ? 'Struk & QR Reservasi' : 'Receipts & QR'}
@@ -471,6 +479,9 @@ export default function App() {
             {user ? (
               <>
                 <p className="nav-mobile-user">{t('signedInAs')} {user.email}</p>
+                <button type="button" className="btn btn-quiet" onClick={() => { setNavOpen(false); navigate('account'); }}>
+                  {lang === 'ID' ? 'Halaman Akun & Status' : 'Account & Status Page'}
+                </button>
                 <button type="button" className="btn btn-quiet" onClick={() => { setNavOpen(false); setAccountOpen(true); }}>
                   {lang === 'ID' ? 'Akun & Struk QR' : 'Account & QR Receipts'}
                 </button>

@@ -385,3 +385,76 @@ export async function deleteBooking(booking, user) {
     return { ok: true, supabaseSynced: false, reason: err?.message || 'Delete failed' };
   }
 }
+
+export async function updateUserBooking(booking, patch, user) {
+  const next = { ...booking, ...patch };
+  saveLocalBooking(next);
+  if (!isSupabaseConfigured || !supabase || !user || user.isDemo) {
+    return { ok: true, supabaseSynced: false, booking: next };
+  }
+  const payload = {
+    booking_date: next.bookingDate,
+    booking_time: next.bookingTime,
+    guests: next.guests,
+    seating: next.seating,
+    notes: next.notes || null,
+  };
+  try {
+    let error = null;
+    if (booking.id) {
+      ({ error } = await supabase.from('bookings').update(payload).eq('id', booking.id));
+    } else {
+      ({ error } = await supabase.from('bookings').update(payload).eq('booking_ref', booking.bookingRef));
+      if (error && /booking_ref/i.test(error.message || '')) {
+        ({ error } = await supabase
+          .from('bookings')
+          .update(payload)
+          .eq('guest_email', booking.guestEmail)
+          .eq('booking_date', booking.bookingDate)
+          .eq('booking_time', booking.bookingTime));
+      }
+    }
+    if (error) return { ok: true, supabaseSynced: false, reason: error.message, booking: next };
+    return { ok: true, supabaseSynced: true, booking: next };
+  } catch (err) {
+    return { ok: true, supabaseSynced: false, reason: err?.message || 'Update failed', booking: next };
+  }
+}
+
+export async function fetchUserOrders(user) {
+  if (!user) return [];
+  const email = String(user.email || '').trim().toLowerCase();
+  const local = readLocalOrders().filter((o) => (
+    !email || String(o.customerEmail || '').trim().toLowerCase() === email || user.isDemo
+  ));
+  if (!isSupabaseConfigured || !supabase || user.isDemo || !user.id) return local;
+  try {
+    const { data, error } = await supabase
+      .from('orders')
+      .select('*')
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false })
+      .limit(50);
+    if (error || !Array.isArray(data)) return local;
+    const remote = data.map((row) => ({
+      orderRef: row.order_ref,
+      customerName: row.customer_name,
+      customerEmail: row.customer_email,
+      customerPhone: row.customer_phone,
+      items: row.items || [],
+      subtotalIdr: row.subtotal_idr,
+      displayCurrency: row.display_currency,
+      status: row.status,
+      paymentProvider: row.payment_provider,
+      notes: row.notes,
+      createdAt: row.created_at,
+    }));
+    const byRef = new Map(remote.map((r) => [r.orderRef, r]));
+    for (const item of local) {
+      if (!byRef.has(item.orderRef)) byRef.set(item.orderRef, item);
+    }
+    return [...byRef.values()].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  } catch {
+    return local;
+  }
+}

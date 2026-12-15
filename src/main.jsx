@@ -7,6 +7,7 @@ import './styles.css';
 import App from './App.jsx';
 import AdminApp from './admin/AdminApp.jsx';
 import DocsPage from './DocsPage.jsx';
+import AccountPage from './AccountPage.jsx';
 import { I18nProvider } from './i18n.jsx';
 import { AuthProvider } from './lib/auth.jsx';
 import { CartProvider } from './lib/cart.jsx';
@@ -17,6 +18,7 @@ function Root() {
   const route = useRoute();
   if (route === 'admin') return <AdminApp />;
   if (route === 'docs') return <DocsPage />;
+  if (route === 'account') return <AccountPage />;
   return <App />;
 }
 

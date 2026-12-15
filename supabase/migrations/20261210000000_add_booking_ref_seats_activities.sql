@@ -37,3 +37,8 @@ drop policy if exists "orders: admins update" on public.orders;
 create policy "orders: admins update"
   on public.orders for update to authenticated
   using (public.is_admin());
+
+drop policy if exists "bookings: members update own" on public.bookings;
+create policy "bookings: members update own"
+  on public.bookings for update to authenticated
+  using (user_id = auth.uid() or public.is_admin());

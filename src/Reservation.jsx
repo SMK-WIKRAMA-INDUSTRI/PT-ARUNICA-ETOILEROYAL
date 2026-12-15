@@ -4,6 +4,7 @@ import { useI18n } from './i18n.jsx';
 import { useCatalog } from './lib/catalog.jsx';
 import { pushBookingToSupabase, saveLocalBooking } from './lib/orders.js';
 import { logUserActivity } from './lib/activityLog.js';
+import { navigate } from './lib/router.js';
 import { parseGuestCount, useSeatStats } from './lib/seats.js';
 
 const SALON = 'Salon Privé Royal';
@@ -181,25 +182,11 @@ export default function Reservation({ form, setForm, lang, currency, user, onReq
       detail: `${booking.guests} · ${booking.bookingDate} ${booking.bookingTime} (${booking.seating})`,
       userEmail: user?.email || booking.guestEmail,
     });
-    const body = [
-      t('reservationRequest'),
-      '',
-      `${t('name')}: ${form.name}`,
-      `${t('email')}: ${form.email}`,
-      `${t('phone')}: ${form.phone}`,
-      `${t('date')}: ${form.date} ${form.time}`,
-      `${t('party')}: ${guestLabel(form.guests)}`,
-      `${t('seating')}: ${seatingLabel(form.seating)}`,
-      `${t('dishOfInterest')}: ${dish.name} (${fmt(dish.price)})`,
-      `${t('notes')}: ${form.notes || t('none')}`
-    ].join('\n');
-    const mailtoHref = `mailto:${restaurant.email}?subject=${encodeURIComponent(t('reservationRequest'))}&body=${encodeURIComponent(body)}`;
     setPrepared(true);
     setConfirmedBooking({
       booking,
       dishName: dish.name,
       dishPrice: fmt(dish.price),
-      mailtoHref
     });
   };
 
@@ -358,9 +345,13 @@ export default function Reservation({ form, setForm, lang, currency, user, onReq
         </div>
 
         <button type="submit" className="btn btn-primary btn-wide">
-          {t('prepareEmail')}
+          {isId ? 'Kirim Reservasi' : 'Submit Reservation'}
         </button>
-        <p className="meta">{t('emailNote')}</p>
+        <p className="meta">
+          {isId
+            ? 'Reservasi langsung tersimpan ke akun Anda & Supabase. Pantau status (Proses / Accept / Tolak) di Halaman Akun.'
+            : 'Your reservation is saved directly to your account & Supabase. Track status (In Process / Accepted / Declined) in My Account.'}
+        </p>
       </form>
 
       <aside className="res-summary" aria-label="Reservation summary">
@@ -373,8 +364,10 @@ export default function Reservation({ form, setForm, lang, currency, user, onReq
         </dl>
         {prepared && (
           <p className="notice" role="status">
-            {t('bookingSaved')} {t('preparedNoteA')}{' '}
-            <a href={`mailto:${restaurant.email}`}>{restaurant.email}</a> {t('preparedNoteB')} {restaurant.phone}.
+            {t('bookingSaved')}{' '}
+            <button type="button" className="link-button" onClick={() => navigate('account')}>
+              {isId ? 'Lihat Status & Struk di Akun Saya →' : 'View Status & Receipt in My Account →'}
+            </button>
           </p>
         )}
       </aside>
@@ -399,12 +392,16 @@ export default function Reservation({ form, setForm, lang, currency, user, onReq
               <div><dt>{t('bookingStatusLabel')}</dt><dd><span className="status-badge status-requested">{t('bookingStatusRequested')}</span></dd></div>
             </dl>
             <div className="booking-success-actions">
-              <button type="button" className="btn btn-primary" onClick={() => setConfirmedBooking(null)}>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => { setConfirmedBooking(null); navigate('account'); }}
+              >
+                {isId ? 'Lihat Status & Struk →' : 'View Status & Receipt →'}
+              </button>
+              <button type="button" className="btn btn-quiet" onClick={() => setConfirmedBooking(null)}>
                 {t('close')}
               </button>
-              <a className="btn btn-quiet" href={confirmedBooking.mailtoHref}>
-                {t('openEmailApp')}
-              </a>
             </div>
           </div>
         )}
