@@ -14,10 +14,11 @@ export default function ChatInput({
   const { t } = useI18n();
   const isRecording = voiceStatus === 'recording';
   const isBusyVoice = voiceStatus === 'connecting' || voiceStatus === 'transcribing';
+  const isUserTyping = Boolean(draft.trim()) && !typing && !isRecording;
 
   return (
     <div className="concierge-input-wrap">
-      <form ref={formRef} className="concierge-composer-inner chat-form" onSubmit={onSubmit}>
+      <form ref={formRef} className={`concierge-composer-inner chat-form ${isUserTyping ? 'is-user-typing' : ''}`} onSubmit={onSubmit}>
         <label htmlFor="concierge-input" className="sr-only">{t('messageLabel')}</label>
         <input
           id="concierge-input"

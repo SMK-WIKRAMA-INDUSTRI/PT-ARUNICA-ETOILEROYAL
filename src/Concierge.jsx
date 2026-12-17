@@ -38,6 +38,7 @@ import ChatHeader from './components/concierge/ChatHeader.jsx';
 import ChatMessage from './components/concierge/ChatMessage.jsx';
 import QuickPrompt from './components/concierge/QuickPrompt.jsx';
 import ChatInput from './components/concierge/ChatInput.jsx';
+import SommelierAvatar from './components/concierge/SommelierAvatar.jsx';
 
 export default function Concierge({
   open,
@@ -549,6 +550,8 @@ export default function Concierge({
         onLang={onLang}
         providerLabel={providerLabel}
         callStatus={callStatus}
+        typing={typing}
+        userTyping={Boolean(draft.trim())}
         onPhone={handlePhone}
         onClose={onClose}
       />
@@ -626,10 +629,13 @@ export default function Concierge({
             />
           ))}
           {typing && (
-            <p className="chat-status">
-              <span className="typing-orbit" aria-hidden="true"><i /><i /><i /></span>
-              {t('typing')}
-            </p>
+            <div className="chat-typing-bubble" role="status" aria-live="polite">
+              <SommelierAvatar size={28} typing />
+              <div className="chat-typing-content">
+                <span className="typing-dots" aria-hidden="true"><i /><i /><i /></span>
+                <span className="chat-typing-text">{t('typing')}</span>
+              </div>
+            </div>
           )}
           {error && (
             <p className="chat-error" role="alert">

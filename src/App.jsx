@@ -238,6 +238,14 @@ export default function App() {
     showToast(`${dish.name} ${t('toastAddedReservation')}`);
   };
 
+  useEffect(() => {
+    setMessages((prev) => (
+      prev.length === 1 && prev[0].role === 'assistant'
+        ? [{ ...prev[0], content: t('greeting') }]
+        : prev
+    ));
+  }, [chatOpen, lang, t]);
+
   const updateAssistantMessage = useCallback((content) => {
     setMessages((prev) => {
       const next = [...prev];

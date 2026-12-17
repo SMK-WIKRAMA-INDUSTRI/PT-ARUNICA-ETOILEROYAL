@@ -480,6 +480,19 @@ function readStored(key, fallback) {
   }
 }
 
+export function getTimeGreeting(lang = 'ID', date = new Date()) {
+  const hour = date.getHours();
+  if (lang === 'ID') {
+    if (hour >= 4 && hour < 11) return 'Selamat pagi';
+    if (hour >= 11 && hour < 15) return 'Selamat siang';
+    if (hour >= 15 && hour < 18) return 'Selamat sore';
+    return 'Selamat malam';
+  }
+  if (hour >= 4 && hour < 12) return 'Good morning';
+  if (hour >= 12 && hour < 17) return 'Good afternoon';
+  return 'Good evening';
+}
+
 export function I18nProvider({ children }) {
   const [lang, setLangState] = useState(() => readStored('etoile.lang', DEFAULT_LANG));
   const [currency, setCurrencyState] = useState(() => readStored('etoile.currency', DEFAULT_CURRENCY));
@@ -508,7 +521,15 @@ export function I18nProvider({ children }) {
     isId: activeLang === 'ID',
     currency: activeCurrency,
     setCurrency,
-    t: (key) => formatEuroText(STRINGS[activeLang]?.[key] ?? STRINGS.EN[key] ?? key, activeCurrency),
+    t: (key) => {
+      if (key === 'greeting') {
+        const salutation = getTimeGreeting(activeLang);
+        return activeLang === 'ID'
+          ? `${salutation}. Saya sommelier ÉTOILE ROYALE Anda. Ceritakan selera Anda—kaya dan bermentega, tanpa lemak dan empuk, atau berani dan berasap—dan saya akan menemukan potongan, tingkat kematangan, dan padanan yang sempurna.`
+          : `${salutation}. I'm your ÉTOILE ROYALE sommelier. Tell me what you love—rich and buttery, lean and tender, or bold and smoky—and I'll find your cut, doneness and perfect pairing.`;
+      }
+      return formatEuroText(STRINGS[activeLang]?.[key] ?? STRINGS.EN[key] ?? key, activeCurrency);
+    },
     fmt: (eur) => formatPrice(eur, activeCurrency)
   }), [activeLang, activeCurrency]);
 

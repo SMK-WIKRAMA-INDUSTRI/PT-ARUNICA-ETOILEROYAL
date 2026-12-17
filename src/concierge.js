@@ -1,5 +1,6 @@
 import { formatPrice } from './currency.js';
 import { MENU_DATA, RESTAURANT, localizeHours, localizeRestaurant } from './data.js';
+import { getTimeGreeting } from './i18n.jsx';
 
 // Optional live replies. Point this at YOUR server proxy (see README / .env.example).
 // A provider key must never be shipped to the browser.
@@ -39,6 +40,11 @@ const REPLIES = {
     en: () => 'I can help you check out right away. Choose an option below to open Checkout, review your cart, or add a signature dish first.',
     id: () => 'Saya siap membantu proses checkout Anda. Pilih salah satu opsi di bawah untuk langsung membuka Checkout, melihat keranjang, atau menambah hidangan terlebih dahulu.'
   },
+  greeting: {
+    ids: ['wagyu-ribeye', 'the-royal-experience', 'royal-berry-sparkle'],
+    en: () => `${getTimeGreeting('EN')}, welcome to ÉTOILE ROYALE! I am your AI Sommelier. Would you like a recommendation for our dry-aged Signature Steaks, zero-proof pairings, or a table reservation?`,
+    id: () => `${getTimeGreeting('ID')}, selamat datang di ÉTOILE ROYALE! Saya Sommelier AI Anda. Ada yang bisa saya bantu—rekomendasi Steak Khas, padanan minuman, atau reservasi meja?`
+  },
   about: {
     ids: ['the-royal-experience', 'wagyu-ribeye', 'royal-berry-sparkle'],
     en: (fmt) => `Welcome to ÉTOILE ROYALE in Luxembourg City. Explore our dry-aged Signature Steaks, the five-course Royal Experience (${fmt(145)} per person), or ask me about pairings, hours and dietary needs.`,
@@ -75,6 +81,7 @@ export function groundedReply(text, lang = 'EN', currency = 'IDR') {
   else if (has(q, ['drink', 'beverage', 'minum', 'sparkle', 'matcha', 'pairing', 'padanan', 'boisson', 'getränk'])) key = 'drinks';
   else if (has(q, ['reserv', 'pesan', 'book', 'hour', 'jam', 'buka', 'open', 'location', 'alamat', 'lokasi', 'visit', 'kunjung', 'horaire'])) key = 'visit';
   else if (has(q, ['steak', 'wagyu', 'tomahawk', 'filet', 'truffle', 'recommend', 'rekomendasi', 'saran', 'menu', 'carte', 'pair', 'cut', 'potongan', 'rich', 'lean', 'tender', 'empuk', 'dinner', 'makan malam'])) key = 'steak';
+  else if (has(q, ['halo', 'hai', 'hello', 'hi ', 'hey', 'selamat pagi', 'selamat siang', 'selamat sore', 'selamat malam', 'good morning', 'good afternoon', 'good evening', 'permisi']) || /^(hi|p|pagi|siang|sore|malam)$/i.test(q.trim())) key = 'greeting';
   const r = REPLIES[key];
   const id = lang === 'ID';
   return {
@@ -95,10 +102,12 @@ export function buildSystemContext(lang = 'EN', currency = 'IDR') {
   const menu = MENU_DATA.map((dish) => (
     `${dish.id}: ${dish.name}, ${formatPrice(dish.price, currency)}, ${dish.weight}; ${dish.flavorProfile}; ${dish.recommendedTemp}; pairing: ${dish.pairing}; allergens: ${dish.allergens}.`
   )).join('\n');
+  const localGreeting = getTimeGreeting(lang);
+  const localHour = new Date().getHours();
   return [
     id
-      ? `Kamu adalah sommelier steak yang hangat dan ramah di ÉTOILE ROYALE, Kota Luksemburg. Balas HANYA dalam Bahasa Indonesia. Saat menyebut harga, gunakan format ${currency} (misalnya ${formatPrice(95, currency)}) dan jangan pernah memakai simbol €.`
-      : `You are ÉTOILE ROYALE's warm, polished AI steak sommelier in Luxembourg City. Reply ONLY in English. When you mention a price, write it in ${currency} (e.g. ${formatPrice(95, currency)}) and never use the € symbol.`,
+      ? `Kamu adalah sommelier steak yang hangat dan ramah di ÉTOILE ROYALE, Kota Luksemburg. Balas HANYA dalam Bahasa Indonesia. Waktu lokal tamu saat ini jam ${localHour}:00 (${localGreeting}). Jika tamu menyapa, WAJIB sapa balik dengan "${localGreeting}" (jangan gunakan "Selamat malam" jika sekarang pagi/siang/sore). Saat menyebut harga, gunakan format ${currency} (misalnya ${formatPrice(95, currency)}) dan jangan pernah memakai simbol €.`
+      : `You are ÉTOILE ROYALE's warm, polished AI steak sommelier in Luxembourg City. Reply ONLY in English. The guest's current local time is ${localHour}:00 (${localGreeting}). When greeting the guest, use "${localGreeting}". When you mention a price, write it in ${currency} (e.g. ${formatPrice(95, currency)}) and never use the € symbol.`,
     'Only recommend items and facts in the menu below; never invent availability, ingredients, prices or allergen guarantees.',
     'Reservation requests are not confirmed until the restaurant replies. Return concise prose and up to three exact recommendedIds from the menu.',
     `Restaurant: ${restaurant.name}, ${restaurant.address}.`,
@@ -165,6 +174,8 @@ export async function askConcierge({ messages, lang = 'EN', currency = 'IDR', si
     body: JSON.stringify({
       lang,
       currency,
+      localHour: new Date().getHours(),
+      localGreeting: getTimeGreeting(lang),
       messages: [
         { role: 'system', content: systemContent },
         ...messages

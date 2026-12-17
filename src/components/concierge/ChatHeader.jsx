@@ -1,18 +1,23 @@
 import { LANGUAGES, useI18n } from '../../i18n.jsx';
 import SommelierAvatar from './SommelierAvatar.jsx';
 
-export default function ChatHeader({ lang, onLang, providerLabel, callStatus, onPhone, onClose }) {
+export default function ChatHeader({ lang, onLang, providerLabel, callStatus, typing, userTyping, onPhone, onClose }) {
   const { t } = useI18n();
+  const liveSub = typing
+    ? (lang === 'ID' ? 'Sedang mengetik balasan…' : 'Composing reply…')
+    : userTyping
+      ? (lang === 'ID' ? 'Mengetik pesan…' : 'Typing message…')
+      : providerLabel;
 
   return (
     <header className="concierge-head">
       <div className="concierge-head-inner">
         <div className="concierge-identity">
-          <SommelierAvatar size={36} />
+          <SommelierAvatar size={38} typing={typing} userTyping={userTyping} showStatus />
           <div className="concierge-brand">
             <p className="concierge-kicker">ÉTOILE ROYALE · AI SOMMELIER</p>
             <h2 className="concierge-title">{t('chatTitle')}</h2>
-            <p className="concierge-sub">{providerLabel}</p>
+            <p className={`concierge-sub ${(typing || userTyping) ? 'is-live-typing' : ''}`}>{liveSub}</p>
           </div>
         </div>
         <div className="concierge-tools">

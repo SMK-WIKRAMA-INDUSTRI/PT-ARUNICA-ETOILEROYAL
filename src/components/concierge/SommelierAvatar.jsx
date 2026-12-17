@@ -1,7 +1,14 @@
-export default function SommelierAvatar({ size = 32 }) {
+export default function SommelierAvatar({ size = 32, typing = false, userTyping = false, showStatus = false }) {
+  const stateClass = typing ? 'is-ai-typing' : userTyping ? 'is-user-typing' : '';
   return (
-    <span className="sommelier-avatar" style={{ width: size, height: size }} aria-hidden="true">
-      <svg viewBox="0 0 40 40" width={size} height={size} fill="none" xmlns="http://www.w3.org/2000/svg">
+    <span
+      className={`sommelier-profile-wrap ${stateClass}`}
+      style={{ width: size, height: size }}
+      aria-hidden="true"
+    >
+      <span className="sommelier-halo" />
+      <span className="sommelier-avatar" style={{ width: size, height: size }}>
+        <svg viewBox="0 0 40 40" width={size} height={size} fill="none" xmlns="http://www.w3.org/2000/svg">
         <circle cx="20" cy="20" r="19" fill="#F1EEE6" stroke="#D8C5A0" strokeWidth="1.2" />
         <g className="avatar-head">
           {/* Left & right fox ears */}
@@ -46,6 +53,8 @@ export default function SommelierAvatar({ size = 32 }) {
           <ellipse cx="20" cy="25.2" rx="1.6" ry="1.15" fill="#25231F" />
         </g>
       </svg>
+      </span>
+      {showStatus && <span className="sommelier-status-dot" />}
     </span>
   );
 }

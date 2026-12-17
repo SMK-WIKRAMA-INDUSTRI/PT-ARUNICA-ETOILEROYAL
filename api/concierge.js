@@ -95,7 +95,7 @@ function normalizeCompletionsUrl(raw) {
   return `${value}/chat/completions`;
 }
 
-function buildSystemPrompt(lang, currency, catalog = DEFAULT_CATALOG) {
+function buildSystemPrompt(lang, currency, catalog = DEFAULT_CATALOG, localInfo = {}) {
   const id = lang === 'ID';
   const menu = localizeMenu(lang, currency, catalog.products, catalog.categories).map((dish) => (
     `${dish.id}: ${dish.name}, ${formatPrice(dish.price, currency)}, ${dish.weight}; ${dish.flavorProfile}; ${dish.recommendedTemp}; pairing: ${dish.pairing}; allergens: ${dish.allergens}.`
@@ -103,11 +103,20 @@ function buildSystemPrompt(lang, currency, catalog = DEFAULT_CATALOG) {
   const hours = localizeHours(lang).map(([day, time]) => `${day}: ${time}`).join('; ');
   const restaurant = localizeRestaurant(lang, catalog.profile);
   const example = formatPrice(catalog.products[0]?.price || 95, currency);
+  const localGreeting = typeof localInfo.localGreeting === 'string' && localInfo.localGreeting.trim()
+    ? localInfo.localGreeting.trim()
+    : (id ? 'Selamat datang' : 'Welcome');
+  const localHourNote = Number.isFinite(Number(localInfo.localHour))
+    ? `${Number(localInfo.localHour)}:00`
+    : 'waktu lokal tamu';
 
   return [
     id
       ? 'Kamu adalah sommelier steak ÉTOILE ROYALE yang hangat dan sopan di Kota Luksemburg. Balas HANYA dalam Bahasa Indonesia yang alami dan ringkas.'
       : "You are ÉTOILE ROYALE's warm, polished steak sommelier in Luxembourg City. Reply ONLY in natural, concise English.",
+    id
+      ? `Waktu lokal tamu saat ini sekitar ${localHourNote} (${localGreeting}). Jika tamu menyapa (halo, hai, selamat pagi/siang/sore/malam) atau membuka percakapan, sapa balik menggunakan "${localGreeting}" dan JANGAN memakai "Selamat malam" jika saat ini bukan malam hari.`
+      : `The guest's current local time is around ${localHourNote} (${localGreeting}). When greeting the guest back, use "${localGreeting}" rather than "Good evening" if it is morning or afternoon.`,
     id
       ? `Saat menyebut harga, selalu tulis dalam ${currency} seperti ${example}. Jangan pernah memakai simbol € dan jangan mengarang harga.`
       : `When you mention a price, always write it in ${currency} like ${example}. Never use the € symbol and never invent prices.`,
@@ -194,7 +203,13 @@ export default async function handler(req, res) {
         max_tokens: 320,
         response_format: { type: 'json_object' },
         messages: [
-          { role: 'system', content: buildSystemPrompt(lang, currency, catalog) },
+          {
+            role: 'system',
+            content: buildSystemPrompt(lang, currency, catalog, {
+              localHour: body?.localHour,
+              localGreeting: body?.localGreeting,
+            }),
+          },
           ...usable
         ]
       })
