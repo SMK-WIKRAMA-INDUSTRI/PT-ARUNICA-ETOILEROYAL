@@ -20,11 +20,12 @@ import { navigate } from '../lib/router.js';
 import { isSupabaseConfigured, supabase } from '../lib/supabase.js';
 import { clearLocalActivityLogs, loadActivityLogs, logUserActivity } from '../lib/activityLog.js';
 import { triggerManualSeatReset, useSeatStats } from '../lib/seats.js';
+import AdminCharts from './AdminCharts.jsx';
 
 const STATUS_LABEL = {
-  pending: 'Pending', paid: 'Paid', 'demo-paid': 'Demo paid', failed: 'Failed',
-  served: 'Served', cancelled: 'Cancelled', requested: 'Proses',
-  confirmed: 'Accept', declined: 'Tolak'
+  pending: 'Menunggu', paid: 'Lunas', 'demo-paid': 'Demo Lunas', failed: 'Gagal',
+  served: 'Disajikan', cancelled: 'Batal', requested: 'Proses',
+  confirmed: 'Terima', declined: 'Tolak'
 };
 
 const rupiah = (value) => `Rp ${new Intl.NumberFormat('id-ID').format(Number(value) || 0)}`;
@@ -176,15 +177,18 @@ export default function AdminApp() {
   const pendingOrders = orders.filter((order) => order.status === 'pending').length;
   const seatStats = useSeatStats(profile.totalSeats, bookings, profile.seatResetHour ?? 21);
 
+  const [recentOrderTab, setRecentOrderTab] = useState('all');
+  const [recentBookingTab, setRecentBookingTab] = useState('all');
+
   const navItems = useMemo(() => [
-    { id: 'overview', label: t('dashboard'), icon: '▦' },
-    { id: 'orders', label: t('ordersTab'), icon: '▤' },
-    { id: 'bookings', label: t('bookingsTab'), icon: '◫' },
-    { id: 'activity', label: lang === 'ID' ? 'Aktivitas User' : 'User Activity', icon: '◉' },
-    { id: 'categories', label: t('categories'), icon: '◈' },
-    { id: 'products', label: t('products'), icon: '◇' },
-    { id: 'settings', label: t('profileSettings'), icon: '⚙' }
-  ], [t]);
+    { id: 'overview', label: 'Dasbor', icon: '▦' },
+    { id: 'orders', label: 'Pesanan', icon: '▤' },
+    { id: 'bookings', label: 'Reservasi', icon: '◫' },
+    { id: 'activity', label: 'Aktivitas User', icon: '◉' },
+    { id: 'categories', label: 'Kategori', icon: '◈' },
+    { id: 'products', label: 'Produk', icon: '◇' },
+    { id: 'settings', label: 'Pengaturan Profil', icon: '⚙' }
+  ], []);
 
   const setProductField = (key, value) => setProductDraft((current) => ({ ...current, [key]: value }));
 
@@ -268,6 +272,7 @@ export default function AdminApp() {
 
   const changeOrderStatus = async (order, nextStatus) => {
     if (!order?.orderRef || order.status === nextStatus) return;
+    if (nextStatus === 'cancelled' && !window.confirm(`Batalkan pesanan ${order.orderRef}?`)) return;
     setUpdatingOrderRef(order.orderRef);
     try {
       const result = await updateOrderStatus(order.orderRef, nextStatus);
@@ -282,8 +287,8 @@ export default function AdminApp() {
         userEmail: user?.email || 'Admin',
       });
       notify(result.supabaseSynced
-        ? (lang === 'ID' ? `Order ${order.orderRef} → ${label} (Supabase)` : `${order.orderRef} → ${label} (Supabase)`)
-        : `${order.orderRef} → ${label}`);
+        ? `Pesanan ${order.orderRef} → ${label} (tersimpan di Supabase)`
+        : `Pesanan ${order.orderRef} → ${label}`);
     } catch (error) {
       notify(error.message);
     } finally {
@@ -299,31 +304,46 @@ export default function AdminApp() {
       detail: `Kursi kembali ke ${seatStats.totalSeats}`,
       userEmail: user?.email || 'Admin',
     });
-    notify(lang === 'ID' ? `Total kursi direset ke ${seatStats.totalSeats} kursi tersedia` : `Seats reset to ${seatStats.totalSeats} available`);
+    notify(`Total kursi direset ke ${seatStats.totalSeats} kursi tersedia`);
   };
+
+  const renderSkeletonRows = () => (
+    <div className="admin-list">
+      {[0, 1, 2].map((idx) => (
+        <div key={idx} className="admin-skeleton-row" aria-hidden="true" />
+      ))}
+    </div>
+  );
 
   const renderOrders = (limit, list = orders) => {
     const rows = limit ? list.slice(0, limit) : list;
     const orderActions = [
-      { status: 'paid', label: lang === 'ID' ? 'Lunas' : 'Paid' },
-      { status: 'served', label: lang === 'ID' ? 'Selesai' : 'Served' },
-      { status: 'cancelled', label: lang === 'ID' ? 'Batal' : 'Cancel' },
+      { status: 'paid', label: 'Lunas' },
+      { status: 'served', label: 'Disajikan' },
+      { status: 'cancelled', label: 'Batal' },
     ];
+    if (loading && !rows.length) return renderSkeletonRows();
     return (
       <div className="admin-list">
+        <div className="admin-list-sticky-head">
+          <span>Pelanggan &amp; Pesanan</span>
+          <span>Total · Status · Aksi</span>
+        </div>
         {rows.length ? rows.map((order) => {
           const busy = updatingOrderRef === order.orderRef;
           return (
             <article className="admin-row" key={order.orderRef}>
               <div className="admin-row-main">
-                <b>{order.orderRef}</b>
-                <span className="meta">{order.customerName} · {order.customerEmail}{order.notes ? ` · ${order.notes}` : ''}</span>
-                <span className="meta">{new Date(order.createdAt).toLocaleString()}</span>
+                <b>{order.orderRef} · {order.customerName}</b>
+                <span className="meta">{order.customerEmail}{order.notes ? ` · ${order.notes}` : ''}</span>
+                <span className="meta">{new Date(order.createdAt).toLocaleString('id-ID')}</span>
                 <span className="meta">{(order.items || []).map((item) => `${item.qty}× ${item.name}`).join(', ')}</span>
               </div>
               <div className="admin-row-side">
-                <b>{rupiah(order.subtotalIdr)}</b>
-                <span className={`status-badge status-${String(order.status).replace(/[^a-z]/g, '')}`}>{STATUS_LABEL[order.status] || order.status}</span>
+                <div className="admin-row-meta">
+                  <b>{rupiah(order.subtotalIdr)}</b>
+                  <span className={`status-badge status-${String(order.status).replace(/[^a-z]/g, '')}`}>{STATUS_LABEL[order.status] || order.status}</span>
+                </div>
                 <div className="admin-row-actions">
                   {orderActions.map((act) => (
                     <button
@@ -340,13 +360,14 @@ export default function AdminApp() {
               </div>
             </article>
           );
-        }) : <p className="admin-empty">{t('noOrders')}</p>}
+        }) : <p className="admin-empty">Belum ada pesanan.</p>}
       </div>
     );
   };
 
   const changeBookingStatus = async (booking, nextStatus) => {
     if (!booking?.bookingRef || booking.status === nextStatus) return;
+    if (nextStatus === 'declined' && !window.confirm(`Tolak reservasi ${booking.guestName} (${booking.bookingRef})?`)) return;
     setUpdatingBookingRef(booking.bookingRef);
     try {
       const result = await updateBookingStatus(booking, nextStatus);
@@ -361,9 +382,9 @@ export default function AdminApp() {
         userEmail: user?.email || 'Admin',
       });
       if (result.supabaseSynced) {
-        notify(lang === 'ID' ? `Status ${booking.bookingRef} → ${label} (tersimpan di Supabase)` : `${booking.bookingRef} → ${label} (saved to Supabase)`);
+        notify(`Status ${booking.bookingRef} → ${label} (tersimpan di Supabase)`);
       } else if (result.reason && result.reason !== 'Supabase not configured') {
-        notify(lang === 'ID' ? `Tersimpan lokal (${label}), Supabase: ${result.reason}` : `Saved locally (${label}), Supabase: ${result.reason}`);
+        notify(`Tersimpan lokal (${label}), Supabase: ${result.reason}`);
       } else {
         notify(`${booking.bookingRef} → ${label}`);
       }
@@ -374,15 +395,20 @@ export default function AdminApp() {
     }
   };
 
-  const renderBookings = (limit) => {
-    const rows = limit ? bookings.slice(0, limit) : bookings;
+  const renderBookings = (limit, list = bookings) => {
+    const rows = limit ? list.slice(0, limit) : list;
     const actions = [
-      { status: 'confirmed', label: 'Accept' },
+      { status: 'confirmed', label: 'Terima' },
       { status: 'requested', label: 'Proses' },
       { status: 'declined', label: 'Tolak' },
     ];
+    if (loading && !rows.length) return renderSkeletonRows();
     return (
       <div className="admin-list">
+        <div className="admin-list-sticky-head">
+          <span>Tamu &amp; Jadwal</span>
+          <span>Status · Aksi</span>
+        </div>
         {rows.length ? rows.map((booking) => {
           const currentStatus = booking.status || 'requested';
           const busy = updatingBookingRef === booking.bookingRef;
@@ -392,7 +418,7 @@ export default function AdminApp() {
                 <b>{booking.guestName}</b>
                 <span className="meta">{booking.guestEmail} · {booking.guestPhone}</span>
                 <span className="meta">{booking.bookingDate} · {booking.bookingTime} · {booking.guests}</span>
-                <span className="meta">{booking.seating}{booking.dishId ? ` · ${localizeDish({ id: booking.dishId, name: booking.dishId }, lang).name}` : ''}</span>
+                <span className="meta">{booking.seating}{booking.dishId ? ` · ${localizeDish({ id: booking.dishId, name: booking.dishId }, 'ID').name}` : ''}</span>
               </div>
               <div className="admin-row-side">
                 <span className={`status-badge status-${currentStatus}`}>{STATUS_LABEL[currentStatus] || 'Proses'}</span>
@@ -412,7 +438,7 @@ export default function AdminApp() {
               </div>
             </article>
           );
-        }) : <p className="admin-empty">{t('noBookings')}</p>}
+        }) : <p className="admin-empty">Belum ada permintaan booking.</p>}
       </div>
     );
   };
@@ -441,27 +467,27 @@ export default function AdminApp() {
           ))}
         </nav>
         <div className="admin-sidebar-foot">
-          <span className="meta">{t('signedInAs')}<br /><b>{user?.email}</b></span>
-          <button type="button" className="btn btn-quiet btn-sm btn-wide" onClick={navigateSite}>{t('backToSite')}</button>
-          <button type="button" className="btn btn-quiet btn-sm btn-wide" onClick={async () => { await signOut(); navigate('site'); }}>{t('signOut')}</button>
+          <span className="meta">Masuk sebagai<br /><b>{user?.email}</b></span>
+          <button type="button" className="btn btn-quiet btn-sm btn-wide" onClick={navigateSite}>Kembali ke Situs</button>
+          <button type="button" className="btn btn-quiet btn-sm btn-wide" onClick={async () => { await signOut(); navigate('site'); }}>Keluar</button>
         </div>
       </aside>
 
       <div className="admin-main">
         <header className="admin-topbar">
           <button type="button" className="btn btn-quiet btn-sm admin-menu-toggle" aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen(!mobileNavOpen)}>
-            {mobileNavOpen ? t('close') : t('menuButton')}
+            {mobileNavOpen ? 'Tutup' : 'Menu'}
           </button>
           <div className="admin-topbar-title">
-            <span className="hero-eyebrow">{t('adminBadge')} CONSOLE</span>
+            <span className="hero-eyebrow">KONSOL ADMIN</span>
             <b>{navItems.find((item) => item.id === section)?.label}</b>
           </div>
           <div className="admin-topbar-actions">
-            <span className="admin-source" title={t('storageSource')}>
-              {isSupabaseConfigured && user && !user.isDemo ? 'Supabase ↔ Local' : source === 'supabase' ? 'Supabase' : source === 'demo' ? t('demoData') : 'Local'}
+            <span className="admin-source" title="Sumber Data">
+              {isSupabaseConfigured && user && !user.isDemo ? 'Supabase ↔ Lokal' : source === 'supabase' ? 'Supabase' : 'Lokal'}
             </span>
             <button type="button" className="btn btn-quiet btn-sm" onClick={() => load(true)}>
-              {loading ? '…' : `↻ ${lang === 'ID' ? 'Sinkronkan' : t('refresh')}`}
+              {loading ? '…' : '↻ Sinkronkan'}
             </button>
           </div>
         </header>
@@ -469,38 +495,79 @@ export default function AdminApp() {
         <main className="admin-content">
           {(syncError || remoteError) && <p className="notice admin-notice">{syncError || remoteError}</p>}
 
-          {section === 'overview' && (
+          {section === 'overview' && (() => {
+            const recentFilteredOrders = orders.filter((o) => {
+              if (recentOrderTab === 'pending') return o.status === 'pending';
+              if (recentOrderTab === 'done') return ['paid', 'demo-paid', 'served'].includes(o.status);
+              return true;
+            });
+            const recentFilteredBookings = bookings.filter((b) => {
+              if (recentBookingTab === 'proses') return !b.status || b.status === 'requested';
+              if (recentBookingTab === 'terima') return b.status === 'confirmed';
+              return true;
+            });
+            return (
             <>
               <div className="admin-page-head">
                 <div>
-                  <p className="hero-eyebrow">{t('overviewEyebrow')}</p>
-                  <h1 className="h2">{t('dashboard')}</h1>
-                  <p className="lede">{t('dashboardLede')}</p>
+                  <p className="hero-eyebrow">RINGKASAN LAYANAN</p>
+                  <h1 className="h2">Dasbor</h1>
+                  <p className="lede">Pantau pendapatan, pesanan masuk, okupansi kursi, dan reservasi secara real-time.</p>
                 </div>
               </div>
               <div className="admin-stat-grid">
-                <div className="admin-stat"><span>{t('revenue')}</span><b>{rupiah(revenue)}</b></div>
-                <div className="admin-stat"><span>{t('paidOrders')}</span><b>{paidOrders.length}</b></div>
-                <div className="admin-stat"><span>{t('pendingOrders')}</span><b>{pendingOrders}</b></div>
-                <div className="admin-stat"><span>{t('bookingRequests')}</span><b>{bookings.length}</b></div>
-                <div className="admin-stat"><span>{lang === 'ID' ? 'Sisa Kursi' : 'Available Seats'}</span><b>{seatStats.remainingSeats} / {seatStats.totalSeats}</b></div>
-                <div className="admin-stat"><span>{t('products')}</span><b>{products.length}</b></div>
-                <div className="admin-stat"><span>{t('categories')}</span><b>{categories.length}</b></div>
+                <button type="button" className="admin-stat is-clickable" onClick={() => { setOrderFilter('all'); setSection('orders'); }}>
+                  <span>PENDAPATAN (IDR)</span><b>{rupiah(revenue)}</b>
+                </button>
+                <button type="button" className="admin-stat is-clickable" onClick={() => { setOrderFilter('paid'); setSection('orders'); }}>
+                  <span>PESANAN LUNAS</span><b>{paidOrders.length}</b>
+                </button>
+                <button type="button" className="admin-stat is-clickable" onClick={() => { setOrderFilter('pending'); setSection('orders'); }}>
+                  <span>MENUNGGU / TERTUNDA</span><b>{pendingOrders}</b>
+                </button>
+                <button type="button" className="admin-stat is-clickable" onClick={() => setSection('bookings')}>
+                  <span>PERMINTAAN BOOKING</span><b>{bookings.length}</b>
+                </button>
+                <button type="button" className="admin-stat is-clickable" onClick={() => setSection('bookings')}>
+                  <span>KURSI TERSEDIA</span><b>{seatStats.remainingSeats} / {seatStats.totalSeats} Kursi</b>
+                </button>
+                <button type="button" className="admin-stat is-clickable" onClick={() => setSection('products')}>
+                  <span>PRODUK &amp; KATEGORI</span><b>{products.length} / {categories.length}</b>
+                </button>
               </div>
+
+              <AdminCharts orders={orders} bookings={bookings} seatStats={seatStats} />
+
               <div className="admin-columns">
                 <section className="admin-card">
-                  <div className="admin-card-head"><h2>{t('recentOrders')}</h2><button type="button" className="link-button" onClick={() => setSection('orders')}>{t('viewAll')} →</button></div>
-                  {renderOrders(3)}
+                  <div className="admin-card-head">
+                    <h2>Pesanan Terbaru</h2>
+                    <button type="button" className="link-button" onClick={() => setSection('orders')}>Lihat Semua →</button>
+                  </div>
+                  <div className="admin-filter-chips">
+                    {[['all', 'Semua'], ['pending', 'Menunggu'], ['done', 'Selesai']].map(([id, label]) => (
+                      <button key={id} type="button" className={`chip ${recentOrderTab === id ? 'is-active' : ''}`} onClick={() => setRecentOrderTab(id)}>{label}</button>
+                    ))}
+                  </div>
+                  {renderOrders(5, recentFilteredOrders)}
                 </section>
                 <section className="admin-card">
-                  <div className="admin-card-head"><h2>{t('recentBookings')}</h2><button type="button" className="link-button" onClick={() => setSection('bookings')}>{t('viewAll')} →</button></div>
-                  {renderBookings(3)}
+                  <div className="admin-card-head">
+                    <h2>Booking Terbaru</h2>
+                    <button type="button" className="link-button" onClick={() => setSection('bookings')}>Lihat Semua →</button>
+                  </div>
+                  <div className="admin-filter-chips">
+                    {[['all', 'Semua'], ['proses', 'Proses'], ['terima', 'Terima']].map(([id, label]) => (
+                      <button key={id} type="button" className={`chip ${recentBookingTab === id ? 'is-active' : ''}`} onClick={() => setRecentBookingTab(id)}>{label}</button>
+                    ))}
+                  </div>
+                  {renderBookings(5, recentFilteredBookings)}
                 </section>
               </div>
               <section className="admin-card">
                 <div className="admin-card-head">
-                  <h2>{lang === 'ID' ? 'Aktivitas User Terbaru' : 'Recent User Activity'}</h2>
-                  <button type="button" className="link-button" onClick={() => setSection('activity')}>{t('viewAll')} →</button>
+                  <h2>Aktivitas User Terbaru</h2>
+                  <button type="button" className="link-button" onClick={() => setSection('activity')}>Lihat Semua →</button>
                 </div>
                 {activities.length ? (
                   <div className="admin-table">
@@ -508,30 +575,29 @@ export default function AdminApp() {
                       <div className="admin-table-row" key={item.id}>
                         <div>
                           <b>{item.action}</b>
-                          <span className="meta">{item.userEmail || 'Guest'} · {item.detail || item.path}</span>
+                          <span className="meta">{item.userEmail || 'Tamu'} · {item.detail || item.path}</span>
                         </div>
                         <span className="status-badge">{item.type}</span>
-                        <span className="meta">{new Date(item.createdAt).toLocaleString()}</span>
+                        <span className="meta">{new Date(item.createdAt).toLocaleString('id-ID')}</span>
                       </div>
                     ))}
                   </div>
                 ) : (
-                  <p className="meta">{lang === 'ID' ? 'Belum ada aktivitas tercatat.' : 'No user activity recorded yet.'}</p>
+                  <p className="meta">Belum ada aktivitas tercatat.</p>
                 )}
               </section>
               <div className="admin-card">
-                <h2>{t('quickActions')}</h2>
+                <h2>Aksi Cepat</h2>
                 <div className="actions">
-                  <button type="button" className="btn btn-primary" onClick={() => setSection('products')}>+ {t('newProduct')}</button>
-                  <button type="button" className="btn btn-quiet" onClick={() => setSection('categories')}>+ {t('newCategory')}</button>
-                  <button type="button" className="btn btn-quiet" onClick={() => setSection('settings')}>{t('editProfile')}</button>
-                  <button type="button" className="btn btn-quiet" onClick={handleManualSeatReset}>
-                    {lang === 'ID' ? '↻ Reset Kursi Manual' : '↻ Reset Seats'}
-                  </button>
+                  <button type="button" className="btn btn-primary" onClick={() => setSection('products')}>+ Tambah Produk</button>
+                  <button type="button" className="btn btn-quiet" onClick={() => setSection('categories')}>+ Tambah Kategori</button>
+                  <button type="button" className="btn btn-quiet" onClick={() => setSection('settings')}>Ubah Profil &amp; Kursi</button>
+                  <button type="button" className="btn btn-quiet" onClick={handleManualSeatReset}>↻ Reset Kursi Manual</button>
                 </div>
               </div>
             </>
-          )}
+            );
+          })()}
 
           {section === 'orders' && (
             <>
