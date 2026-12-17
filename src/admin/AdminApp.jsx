@@ -72,6 +72,7 @@ export default function AdminApp() {
   const [bookings, setBookings] = useState([]);
   const [updatingBookingRef, setUpdatingBookingRef] = useState('');
   const [qrTableNo, setQrTableNo] = useState('1');
+  const [seatsPerTable, setSeatsPerTable] = useState(4);
   const [tableQrUrl, setTableQrUrl] = useState('');
   const [activities, setActivities] = useState([]);
   const [activityFilter, setActivityFilter] = useState('all');
@@ -116,7 +117,7 @@ export default function AdminApp() {
   const load = useCallback((syncUp = false) => {
     setLoading(true);
     setRemoteError('');
-    Promise.allSettled([fetchAdminOrders(), fetchAdminBookings(), loadActivityLogs(120)]).then(async ([remoteOrders, remoteBookings, logs]) => {
+    Promise.allSettled([fetchAdminOrders(), fetchAdminBookings(), loadActivityLogs(500)]).then(async ([remoteOrders, remoteBookings, logs]) => {
       if (remoteOrders.status === 'rejected') setRemoteError(remoteOrders.reason?.message || 'Failed to load orders from Supabase.');
       else if (remoteBookings.status === 'rejected') setRemoteError(remoteBookings.reason?.message || 'Failed to load bookings from Supabase.');
 
@@ -609,7 +610,19 @@ export default function AdminApp() {
             );
           })()}
 
-          {section === 'orders' && (
+          {section === 'orders' && (() => {
+            const tableCount = Math.max(1, Math.ceil((seatStats.totalSeats || 60) / Math.max(1, seatsPerTable)));
+            const generatedTables = Array.from({ length: tableCount }, (_, i) => String(i + 1));
+            const q = orderSearch.trim().toLowerCase();
+            const filteredOrders = orders.filter((o) => {
+              if (orderFilter !== 'all' && o.status !== orderFilter) return false;
+              if (!q) return true;
+              const itemsText = (o.items || []).map((item) => item.name).join(' ');
+              const statusText = `${o.status || ''} ${a.statuses[o.status] || ''}`;
+              const searchable = `${o.orderRef} ${o.customerName} ${o.customerEmail} ${o.notes || ''} ${o.tableNo || ''} ${o.subtotalIdr || ''} ${statusText} ${itemsText}`.toLowerCase();
+              return searchable.includes(q);
+            });
+            return (
             <>
               <section className="admin-card admin-qr-card">
                 <div className="admin-card-head">
@@ -617,13 +630,38 @@ export default function AdminApp() {
                     <h2 className="h2">{a.tableQrTitle}</h2>
                     <p className="lede">{a.tableQrLede}</p>
                   </div>
+                  <span className="admin-source">
+                    {seatStats.totalSeats} {a.seatsUnit} → {tableCount} {a.tablesUnit}
+                  </span>
                 </div>
                 <div className="admin-qr-body">
                   <div className="admin-qr-controls">
-                    <label className="field">
-                      <span>{a.tableLabel}</span>
-                      <input value={qrTableNo} onChange={(e) => setQrTableNo(e.target.value)} placeholder="1" />
-                    </label>
+                    <div className="admin-qr-inputs">
+                      <label className="field">
+                        <span>{a.tableLabel}</span>
+                        <input value={qrTableNo} onChange={(e) => setQrTableNo(e.target.value)} placeholder="1" />
+                      </label>
+                      <label className="field">
+                        <span>{a.seatsPerTable}</span>
+                        <select value={seatsPerTable} onChange={(e) => setSeatsPerTable(Number(e.target.value) || 4)}>
+                          {[2, 4, 6, 8].map((n) => (
+                            <option key={n} value={n}>{n} {a.seatsUnit}</option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                    <div className="admin-table-chips" role="group" aria-label={a.autoTablesNote}>
+                      {generatedTables.map((num) => (
+                        <button
+                          key={num}
+                          type="button"
+                          className={`chip ${String(qrTableNo).trim() === num ? 'is-active' : ''}`}
+                          onClick={() => setQrTableNo(num)}
+                        >
+                          {a.tablePrefix} #{num}
+                        </button>
+                      ))}
+                    </div>
                     <p className="meta"><code>{tableOrderLink}</code></p>
                     <div className="actions">
                       {tableQrUrl && (
@@ -646,37 +684,44 @@ export default function AdminApp() {
               </section>
               <section className="admin-card">
                 <div className="admin-card-head">
-                  <h1 className="h2">{a.navOrders}</h1>
+                  <div>
+                    <h1 className="h2">{a.navOrders}</h1>
+                    <p className="meta">{a.showingCount} {filteredOrders.length} {a.ofCount} {orders.length} {a.ordersUnit}</p>
+                  </div>
                   <button type="button" className="btn btn-quiet btn-sm" onClick={() => load(true)}>{a.refresh}</button>
                 </div>
-                <div className="actions" style={{ marginBottom: '1rem', flexWrap: 'wrap' }}>
-                  {['all', 'pending', 'paid', 'demo-paid', 'served', 'cancelled'].map((st) => (
-                    <button
-                      key={st}
-                      type="button"
-                      className={`chip ${orderFilter === st ? 'is-active' : ''}`}
-                      onClick={() => setOrderFilter(st)}
-                    >
-                      {st === 'all' ? a.all : (a.statuses[st] || STATUS_LABEL[st] || st)}
-                    </button>
-                  ))}
-                  <input
-                    type="search"
-                    value={orderSearch}
-                    onChange={(e) => setOrderSearch(e.target.value)}
-                    placeholder={a.searchOrders}
-                    style={{ maxWidth: '240px' }}
-                  />
+                <div className="admin-toolbar">
+                  <div className="admin-filter-chips" style={{ marginBottom: 0 }}>
+                    {['all', 'pending', 'paid', 'demo-paid', 'served', 'cancelled'].map((st) => (
+                      <button
+                        key={st}
+                        type="button"
+                        className={`chip ${orderFilter === st ? 'is-active' : ''}`}
+                        onClick={() => setOrderFilter(st)}
+                      >
+                        {st === 'all' ? a.all : (a.statuses[st] || STATUS_LABEL[st] || st)}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="admin-search-box">
+                    <span className="admin-search-icon" aria-hidden="true">⌕</span>
+                    <input
+                      type="search"
+                      value={orderSearch}
+                      onChange={(e) => setOrderSearch(e.target.value)}
+                      placeholder={a.searchOrders}
+                      aria-label={a.searchOrders}
+                    />
+                    {orderSearch && (
+                      <button type="button" className="admin-search-clear" onClick={() => setOrderSearch('')} aria-label={a.clearSearch}>×</button>
+                    )}
+                  </div>
                 </div>
-                {renderOrders(null, orders.filter((o) => {
-                  if (orderFilter !== 'all' && o.status !== orderFilter) return false;
-                  const q = orderSearch.trim().toLowerCase();
-                  if (!q) return true;
-                  return `${o.orderRef} ${o.customerName} ${o.customerEmail} ${o.notes || ''}`.toLowerCase().includes(q);
-                }))}
+                {renderOrders(null, filteredOrders)}
               </section>
             </>
-          )}
+            );
+          })()}
 
           {section === 'bookings' && (
             <section className="admin-card">
@@ -707,11 +752,14 @@ export default function AdminApp() {
               if (!q) return true;
               return `${item.action} ${item.detail} ${item.userEmail} ${item.type}`.toLowerCase().includes(q);
             });
-            const filterTypes = ['all', 'chat', 'voice_call', 'cart', 'checkout', 'auth', 'docs_view'];
+            const filterTypes = ['all', 'chat', 'voice_call', 'cart', 'checkout', 'auth', 'docs_view', 'reservation'];
             return (
               <section className="admin-card">
                 <div className="admin-card-head">
-                  <h1 className="h2">{a.userActivityLog}</h1>
+                  <div>
+                    <h1 className="h2">{a.userActivityLog}</h1>
+                    <p className="meta">{a.showingCount} {filtered.length} {a.ofCount} {activities.length} {a.activitiesUnit}</p>
+                  </div>
                   <div className="actions">
                     <button type="button" className="btn btn-quiet btn-sm" onClick={() => load(true)}>{a.refresh}</button>
                     <button
@@ -723,24 +771,32 @@ export default function AdminApp() {
                     </button>
                   </div>
                 </div>
-                <div className="actions" style={{ marginBottom: '1rem', flexWrap: 'wrap' }}>
-                  {filterTypes.map((ft) => (
-                    <button
-                      key={ft}
-                      type="button"
-                      className={`chip ${activityFilter === ft ? 'is-active' : ''}`}
-                      onClick={() => setActivityFilter(ft)}
-                    >
-                      {a.activityTypes[ft] || ft}
-                    </button>
-                  ))}
-                  <input
-                    type="search"
-                    value={activitySearch}
-                    onChange={(e) => setActivitySearch(e.target.value)}
-                    placeholder={a.searchActivity}
-                    style={{ maxWidth: '240px' }}
-                  />
+                <div className="admin-toolbar">
+                  <div className="admin-filter-chips" style={{ marginBottom: 0 }}>
+                    {filterTypes.map((ft) => (
+                      <button
+                        key={ft}
+                        type="button"
+                        className={`chip ${activityFilter === ft ? 'is-active' : ''}`}
+                        onClick={() => setActivityFilter(ft)}
+                      >
+                        {a.activityTypes[ft] || ft}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="admin-search-box">
+                    <span className="admin-search-icon" aria-hidden="true">⌕</span>
+                    <input
+                      type="search"
+                      value={activitySearch}
+                      onChange={(e) => setActivitySearch(e.target.value)}
+                      placeholder={a.searchActivity}
+                      aria-label={a.searchActivity}
+                    />
+                    {activitySearch && (
+                      <button type="button" className="admin-search-clear" onClick={() => setActivitySearch('')} aria-label={a.clearSearch}>×</button>
+                    )}
+                  </div>
                 </div>
                 {filtered.length ? (
                   <div className="admin-table">

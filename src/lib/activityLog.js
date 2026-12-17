@@ -1,7 +1,7 @@
 import { isSupabaseConfigured, supabase } from './supabase.js';
 
 const STORAGE_KEY = 'etoile.activities';
-const MAX_LOCAL_LOGS = 200;
+const MAX_LOCAL_LOGS = 500;
 let remoteTableMissing = false;
 
 function readLocalLogs() {
@@ -65,7 +65,7 @@ export async function logUserActivity({ type = 'event', action, detail = '', use
   }
 }
 
-export async function loadActivityLogs(limit = 100) {
+export async function loadActivityLogs(limit = 500) {
   const local = readLocalLogs();
   if (!isSupabaseConfigured || !supabase || remoteTableMissing) return local.slice(0, limit);
   try {
