@@ -3,6 +3,7 @@ import QRCode from 'qrcode';
 import AuthModal from '../components/AuthModal.jsx';
 import { imageFallbackUrl, imageFor } from '../foodImages.js';
 import { useI18n } from '../i18n.jsx';
+import { ADMIN_DICT } from './adminI18n.js';
 import { useAuth } from '../lib/auth.jsx';
 import { useCatalog } from '../lib/catalog.jsx';
 import {
@@ -53,7 +54,8 @@ const blankProduct = {
 };
 
 export default function AdminApp() {
-  const { t, fmt, lang } = useI18n();
+  const { t, fmt, lang, setLang } = useI18n();
+  const a = ADMIN_DICT[lang === 'EN' ? 'EN' : 'ID'] || ADMIN_DICT.ID;
   const { user, isAdmin, ready: authReady, signOut } = useAuth();
   const catalog = useCatalog();
   const {
@@ -181,14 +183,14 @@ export default function AdminApp() {
   const [recentBookingTab, setRecentBookingTab] = useState('all');
 
   const navItems = useMemo(() => [
-    { id: 'overview', label: 'Dasbor', icon: '▦' },
-    { id: 'orders', label: 'Pesanan', icon: '▤' },
-    { id: 'bookings', label: 'Reservasi', icon: '◫' },
-    { id: 'activity', label: 'Aktivitas User', icon: '◉' },
-    { id: 'categories', label: 'Kategori', icon: '◈' },
-    { id: 'products', label: 'Produk', icon: '◇' },
-    { id: 'settings', label: 'Pengaturan Profil', icon: '⚙' }
-  ], []);
+    { id: 'overview', label: a.navOverview, icon: '▦' },
+    { id: 'orders', label: a.navOrders, icon: '▤' },
+    { id: 'bookings', label: a.navBookings, icon: '◫' },
+    { id: 'activity', label: a.navActivity, icon: '◉' },
+    { id: 'categories', label: a.navCategories, icon: '◈' },
+    { id: 'products', label: a.navProducts, icon: '◇' },
+    { id: 'settings', label: a.navSettings, icon: '⚙' }
+  ], [a]);
 
   const setProductField = (key, value) => setProductDraft((current) => ({ ...current, [key]: value }));
 
@@ -208,7 +210,7 @@ export default function AdminApp() {
     event.preventDefault();
     try {
       await saveProfile(profileDraft);
-      notify(t('saved'));
+      notify(a.saved);
     } catch (error) { notify(error.message); }
   };
 
@@ -216,17 +218,18 @@ export default function AdminApp() {
     event.preventDefault();
     try {
       await saveCategory(categoryDraft);
-      notify(t('saved'));
+      notify(a.saved);
       openNewCategory();
     } catch (error) { notify(error.message); }
   };
 
   const removeCategory = async (row) => {
-    if (!window.confirm(`${t('deleteConfirm')} ${row.name}?`)) return;
+    const displayName = lang === 'ID' ? (row.nameId || row.name) : row.name;
+    if (!window.confirm(`${a.deleteConfirm} ${displayName}?`)) return;
     try {
       await deleteCategory(row.id);
       if (categoryDraft.id === row.id) openNewCategory();
-      notify(t('deleted'));
+      notify(a.deleted);
     } catch (error) { notify(error.message); }
   };
 
@@ -235,17 +238,18 @@ export default function AdminApp() {
     try {
       const id = productDraft.id || makeId(productDraft.name, products);
       await saveProduct({ ...productDraft, id });
-      notify(t('saved'));
+      notify(a.saved);
       openNewProduct();
     } catch (error) { notify(error.message); }
   };
 
   const removeProduct = async (row) => {
-    if (!window.confirm(`${t('deleteConfirm')} ${row.name}?`)) return;
+    const displayName = localizeDish(row, lang).name;
+    if (!window.confirm(`${a.deleteConfirm} ${displayName}?`)) return;
     try {
       await deleteProduct(row.id);
       if (productDraft.id === row.id) openNewProduct();
-      notify(t('deleted'));
+      notify(a.deleted);
     } catch (error) { notify(error.message); }
   };
 
@@ -304,7 +308,7 @@ export default function AdminApp() {
       detail: `Kursi kembali ke ${seatStats.totalSeats}`,
       userEmail: user?.email || 'Admin',
     });
-    notify(`Total kursi direset ke ${seatStats.totalSeats} kursi tersedia`);
+    notify(`${a.seatsResetToast} ${seatStats.totalSeats} ${a.seatsResetSuffix}`);
   };
 
   const renderSkeletonRows = () => (
@@ -318,16 +322,16 @@ export default function AdminApp() {
   const renderOrders = (limit, list = orders) => {
     const rows = limit ? list.slice(0, limit) : list;
     const orderActions = [
-      { status: 'paid', label: 'Lunas' },
-      { status: 'served', label: 'Disajikan' },
-      { status: 'cancelled', label: 'Batal' },
+      { status: 'paid', label: a.actPaid },
+      { status: 'served', label: a.actServed },
+      { status: 'cancelled', label: a.actCancel },
     ];
     if (loading && !rows.length) return renderSkeletonRows();
     return (
       <div className="admin-list">
         <div className="admin-list-sticky-head">
-          <span>Pelanggan &amp; Pesanan</span>
-          <span>Total · Status · Aksi</span>
+          <span>{a.colOrdersLeft}</span>
+          <span>{a.colOrdersRight}</span>
         </div>
         {rows.length ? rows.map((order) => {
           const busy = updatingOrderRef === order.orderRef;
@@ -336,13 +340,13 @@ export default function AdminApp() {
               <div className="admin-row-main">
                 <b>{order.orderRef} · {order.customerName}</b>
                 <span className="meta">{order.customerEmail}{order.notes ? ` · ${order.notes}` : ''}</span>
-                <span className="meta">{new Date(order.createdAt).toLocaleString('id-ID')}</span>
+                <span className="meta">{new Date(order.createdAt).toLocaleString(lang === 'ID' ? 'id-ID' : 'en-GB')}</span>
                 <span className="meta">{(order.items || []).map((item) => `${item.qty}× ${item.name}`).join(', ')}</span>
               </div>
               <div className="admin-row-side">
                 <div className="admin-row-meta">
                   <b>{rupiah(order.subtotalIdr)}</b>
-                  <span className={`status-badge status-${String(order.status).replace(/[^a-z]/g, '')}`}>{STATUS_LABEL[order.status] || order.status}</span>
+                  <span className={`status-badge status-${String(order.status).replace(/[^a-z]/g, '')}`}>{a.statuses[order.status] || STATUS_LABEL[order.status] || order.status}</span>
                 </div>
                 <div className="admin-row-actions">
                   {orderActions.map((act) => (
@@ -360,14 +364,14 @@ export default function AdminApp() {
               </div>
             </article>
           );
-        }) : <p className="admin-empty">Belum ada pesanan.</p>}
+        }) : <p className="admin-empty">{a.noOrders}</p>}
       </div>
     );
   };
 
   const changeBookingStatus = async (booking, nextStatus) => {
     if (!booking?.bookingRef || booking.status === nextStatus) return;
-    if (nextStatus === 'declined' && !window.confirm(`Tolak reservasi ${booking.guestName} (${booking.bookingRef})?`)) return;
+    if (nextStatus === 'declined' && !window.confirm(`${a.confirmDeclineBooking} ${booking.guestName} (${booking.bookingRef})?`)) return;
     setUpdatingBookingRef(booking.bookingRef);
     try {
       const result = await updateBookingStatus(booking, nextStatus);
@@ -398,16 +402,16 @@ export default function AdminApp() {
   const renderBookings = (limit, list = bookings) => {
     const rows = limit ? list.slice(0, limit) : list;
     const actions = [
-      { status: 'confirmed', label: 'Terima' },
-      { status: 'requested', label: 'Proses' },
-      { status: 'declined', label: 'Tolak' },
+      { status: 'confirmed', label: a.actAccept },
+      { status: 'requested', label: a.actProcess },
+      { status: 'declined', label: a.actDecline },
     ];
     if (loading && !rows.length) return renderSkeletonRows();
     return (
       <div className="admin-list">
         <div className="admin-list-sticky-head">
-          <span>Tamu &amp; Jadwal</span>
-          <span>Status · Aksi</span>
+          <span>{a.colBookingsLeft}</span>
+          <span>{a.colBookingsRight}</span>
         </div>
         {rows.length ? rows.map((booking) => {
           const currentStatus = booking.status || 'requested';
@@ -418,10 +422,10 @@ export default function AdminApp() {
                 <b>{booking.guestName}</b>
                 <span className="meta">{booking.guestEmail} · {booking.guestPhone}</span>
                 <span className="meta">{booking.bookingDate} · {booking.bookingTime} · {booking.guests}</span>
-                <span className="meta">{booking.seating}{booking.dishId ? ` · ${localizeDish({ id: booking.dishId, name: booking.dishId }, 'ID').name}` : ''}</span>
+                <span className="meta">{booking.seating}{booking.dishId ? ` · ${localizeDish({ id: booking.dishId, name: booking.dishId }, lang).name}` : ''}</span>
               </div>
               <div className="admin-row-side">
-                <span className={`status-badge status-${currentStatus}`}>{STATUS_LABEL[currentStatus] || 'Proses'}</span>
+                <span className={`status-badge status-${currentStatus}`}>{a.statuses[currentStatus] || STATUS_LABEL[currentStatus] || a.inProcess}</span>
                 <div className="admin-row-actions">
                   {actions.map((act) => (
                     <button
@@ -438,7 +442,7 @@ export default function AdminApp() {
               </div>
             </article>
           );
-        }) : <p className="admin-empty">Belum ada permintaan booking.</p>}
+        }) : <p className="admin-empty">{a.noBookings}</p>}
       </div>
     );
   };
@@ -467,27 +471,32 @@ export default function AdminApp() {
           ))}
         </nav>
         <div className="admin-sidebar-foot">
-          <span className="meta">Masuk sebagai<br /><b>{user?.email}</b></span>
-          <button type="button" className="btn btn-quiet btn-sm btn-wide" onClick={navigateSite}>Kembali ke Situs</button>
-          <button type="button" className="btn btn-quiet btn-sm btn-wide" onClick={async () => { await signOut(); navigate('site'); }}>Keluar</button>
+          <span className="meta">{a.signedInAs}<br /><b>{user?.email}</b></span>
+          <button type="button" className="btn btn-quiet btn-sm btn-wide" onClick={navigateSite}>{a.backToSite}</button>
+          <button type="button" className="btn btn-quiet btn-sm btn-wide" onClick={async () => { await signOut(); navigate('site'); }}>{a.signOut}</button>
         </div>
       </aside>
 
       <div className="admin-main">
         <header className="admin-topbar">
           <button type="button" className="btn btn-quiet btn-sm admin-menu-toggle" aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen(!mobileNavOpen)}>
-            {mobileNavOpen ? 'Tutup' : 'Menu'}
+            {mobileNavOpen ? a.close : a.menu}
           </button>
           <div className="admin-topbar-title">
-            <span className="hero-eyebrow">KONSOL ADMIN</span>
+            <span className="hero-eyebrow">{a.consoleEyebrow}</span>
             <b>{navItems.find((item) => item.id === section)?.label}</b>
           </div>
           <div className="admin-topbar-actions">
-            <span className="admin-source" title="Sumber Data">
-              {isSupabaseConfigured && user && !user.isDemo ? 'Supabase ↔ Lokal' : source === 'supabase' ? 'Supabase' : 'Lokal'}
+            <div className="lang-currency-controls admin-lang-switch" role="group" aria-label="Language">
+              <button type="button" className={`lc-btn ${lang === 'ID' ? 'is-active' : ''}`} onClick={() => setLang('ID')}>ID</button>
+              <button type="button" className={`lc-btn ${lang === 'EN' ? 'is-active' : ''}`} onClick={() => setLang('EN')}>EN</button>
+            </div>
+            <span className="admin-source" title="Data Source">
+              {isSupabaseConfigured && user && !user.isDemo ? a.supabaseLocal : source === 'supabase' ? 'Supabase' : a.localOnly}
             </span>
-            <button type="button" className="btn btn-quiet btn-sm" onClick={() => load(true)}>
-              {loading ? '…' : '↻ Sinkronkan'}
+            <button type="button" className={`btn btn-quiet btn-sm admin-sync-btn ${loading ? 'is-loading' : ''}`} onClick={() => load(true)} disabled={loading}>
+              <span className={`admin-sync-icon ${loading ? 'is-spinning' : ''}`} aria-hidden="true">↻</span>
+              <span>{loading ? a.syncing : a.sync}</span>
             </button>
           </div>
         </header>
@@ -495,6 +504,7 @@ export default function AdminApp() {
         <main className="admin-content">
           {(syncError || remoteError) && <p className="notice admin-notice">{syncError || remoteError}</p>}
 
+          <div className="admin-panel-enter" key={section}>
           {section === 'overview' && (() => {
             const recentFilteredOrders = orders.filter((o) => {
               if (recentOrderTab === 'pending') return o.status === 'pending';
@@ -510,29 +520,29 @@ export default function AdminApp() {
             <>
               <div className="admin-page-head">
                 <div>
-                  <p className="hero-eyebrow">RINGKASAN LAYANAN</p>
-                  <h1 className="h2">Dasbor</h1>
-                  <p className="lede">Pantau pendapatan, pesanan masuk, okupansi kursi, dan reservasi secara real-time.</p>
+                  <p className="hero-eyebrow">{a.overviewEyebrow}</p>
+                  <h1 className="h2">{a.dashboardTitle}</h1>
+                  <p className="lede">{a.dashboardLede}</p>
                 </div>
               </div>
               <div className="admin-stat-grid">
                 <button type="button" className="admin-stat is-clickable" onClick={() => { setOrderFilter('all'); setSection('orders'); }}>
-                  <span>PENDAPATAN (IDR)</span><b>{rupiah(revenue)}</b>
+                  <span>{a.statRevenue}</span><b>{rupiah(revenue)}</b>
                 </button>
                 <button type="button" className="admin-stat is-clickable" onClick={() => { setOrderFilter('paid'); setSection('orders'); }}>
-                  <span>PESANAN LUNAS</span><b>{paidOrders.length}</b>
+                  <span>{a.statPaidOrders}</span><b>{paidOrders.length}</b>
                 </button>
                 <button type="button" className="admin-stat is-clickable" onClick={() => { setOrderFilter('pending'); setSection('orders'); }}>
-                  <span>MENUNGGU / TERTUNDA</span><b>{pendingOrders}</b>
+                  <span>{a.statPendingOrders}</span><b>{pendingOrders}</b>
                 </button>
                 <button type="button" className="admin-stat is-clickable" onClick={() => setSection('bookings')}>
-                  <span>PERMINTAAN BOOKING</span><b>{bookings.length}</b>
+                  <span>{a.statBookings}</span><b>{bookings.length}</b>
                 </button>
                 <button type="button" className="admin-stat is-clickable" onClick={() => setSection('bookings')}>
-                  <span>KURSI TERSEDIA</span><b>{seatStats.remainingSeats} / {seatStats.totalSeats} Kursi</b>
+                  <span>{a.statSeats}</span><b>{seatStats.remainingSeats} / {seatStats.totalSeats} {a.seatsUnit}</b>
                 </button>
                 <button type="button" className="admin-stat is-clickable" onClick={() => setSection('products')}>
-                  <span>PRODUK &amp; KATEGORI</span><b>{products.length} / {categories.length}</b>
+                  <span>{a.statCatalog}</span><b>{products.length} / {categories.length}</b>
                 </button>
               </div>
 
@@ -541,11 +551,11 @@ export default function AdminApp() {
               <div className="admin-columns">
                 <section className="admin-card">
                   <div className="admin-card-head">
-                    <h2>Pesanan Terbaru</h2>
-                    <button type="button" className="link-button" onClick={() => setSection('orders')}>Lihat Semua →</button>
+                    <h2>{a.recentOrders}</h2>
+                    <button type="button" className="link-button" onClick={() => setSection('orders')}>{a.viewAll} →</button>
                   </div>
                   <div className="admin-filter-chips">
-                    {[['all', 'Semua'], ['pending', 'Menunggu'], ['done', 'Selesai']].map(([id, label]) => (
+                    {[['all', a.all], ['pending', a.pending], ['done', a.done]].map(([id, label]) => (
                       <button key={id} type="button" className={`chip ${recentOrderTab === id ? 'is-active' : ''}`} onClick={() => setRecentOrderTab(id)}>{label}</button>
                     ))}
                   </div>
@@ -553,11 +563,11 @@ export default function AdminApp() {
                 </section>
                 <section className="admin-card">
                   <div className="admin-card-head">
-                    <h2>Booking Terbaru</h2>
-                    <button type="button" className="link-button" onClick={() => setSection('bookings')}>Lihat Semua →</button>
+                    <h2>{a.recentBookings}</h2>
+                    <button type="button" className="link-button" onClick={() => setSection('bookings')}>{a.viewAll} →</button>
                   </div>
                   <div className="admin-filter-chips">
-                    {[['all', 'Semua'], ['proses', 'Proses'], ['terima', 'Terima']].map(([id, label]) => (
+                    {[['all', a.all], ['proses', a.inProcess], ['terima', a.accepted]].map(([id, label]) => (
                       <button key={id} type="button" className={`chip ${recentBookingTab === id ? 'is-active' : ''}`} onClick={() => setRecentBookingTab(id)}>{label}</button>
                     ))}
                   </div>
@@ -566,33 +576,33 @@ export default function AdminApp() {
               </div>
               <section className="admin-card">
                 <div className="admin-card-head">
-                  <h2>Aktivitas User Terbaru</h2>
-                  <button type="button" className="link-button" onClick={() => setSection('activity')}>Lihat Semua →</button>
+                  <h2>{a.recentActivity}</h2>
+                  <button type="button" className="link-button" onClick={() => setSection('activity')}>{a.viewAll} →</button>
                 </div>
                 {activities.length ? (
                   <div className="admin-table">
                     {activities.slice(0, 5).map((item) => (
-                      <div className="admin-table-row" key={item.id}>
-                        <div>
+                      <div className="admin-activity-row" key={item.id}>
+                        <div className="admin-row-main">
                           <b>{item.action}</b>
-                          <span className="meta">{item.userEmail || 'Tamu'} · {item.detail || item.path}</span>
+                          <span className="meta">{item.userEmail || a.guestLabel} · {item.detail || item.path || '/'}</span>
                         </div>
-                        <span className="status-badge">{item.type}</span>
-                        <span className="meta">{new Date(item.createdAt).toLocaleString('id-ID')}</span>
+                        <span className="status-badge">{a.activityTypes[item.type] || item.type}</span>
+                        <span className="meta admin-row-time">{new Date(item.createdAt).toLocaleString(lang === 'ID' ? 'id-ID' : 'en-GB')}</span>
                       </div>
                     ))}
                   </div>
                 ) : (
-                  <p className="meta">Belum ada aktivitas tercatat.</p>
+                  <p className="meta">{a.noActivity}</p>
                 )}
               </section>
               <div className="admin-card">
-                <h2>Aksi Cepat</h2>
+                <h2>{a.quickActions}</h2>
                 <div className="actions">
-                  <button type="button" className="btn btn-primary" onClick={() => setSection('products')}>+ Tambah Produk</button>
-                  <button type="button" className="btn btn-quiet" onClick={() => setSection('categories')}>+ Tambah Kategori</button>
-                  <button type="button" className="btn btn-quiet" onClick={() => setSection('settings')}>Ubah Profil &amp; Kursi</button>
-                  <button type="button" className="btn btn-quiet" onClick={handleManualSeatReset}>↻ Reset Kursi Manual</button>
+                  <button type="button" className="btn btn-primary" onClick={() => setSection('products')}>+ {a.newProduct}</button>
+                  <button type="button" className="btn btn-quiet" onClick={() => setSection('categories')}>+ {a.newCategory}</button>
+                  <button type="button" className="btn btn-quiet" onClick={() => setSection('settings')}>{a.editProfile}</button>
+                  <button type="button" className="btn btn-quiet" onClick={handleManualSeatReset}>↻ {a.resetSeatsManual}</button>
                 </div>
               </div>
             </>
@@ -604,44 +614,40 @@ export default function AdminApp() {
               <section className="admin-card admin-qr-card">
                 <div className="admin-card-head">
                   <div>
-                    <h2 className="h2">{lang === 'ID' ? 'QR Code Pesan Meja' : 'Table QR Order Generator'}</h2>
-                    <p className="lede">
-                      {lang === 'ID'
-                        ? 'Cetak atau scan QR ini di meja restoran agar tamu bisa langsung pesan makanan.'
-                        : 'Print or scan this table QR so dine-in guests can order immediately.'}
-                    </p>
+                    <h2 className="h2">{a.tableQrTitle}</h2>
+                    <p className="lede">{a.tableQrLede}</p>
                   </div>
                 </div>
                 <div className="admin-qr-body">
                   <div className="admin-qr-controls">
                     <label className="field">
-                      <span>{lang === 'ID' ? 'Nomor / Label Meja' : 'Table Number / Label'}</span>
+                      <span>{a.tableLabel}</span>
                       <input value={qrTableNo} onChange={(e) => setQrTableNo(e.target.value)} placeholder="1" />
                     </label>
                     <p className="meta"><code>{tableOrderLink}</code></p>
                     <div className="actions">
                       {tableQrUrl && (
                         <a href={tableQrUrl} download={`qr-meja-${qrTableNo || '1'}.png`} className="btn btn-primary btn-sm">
-                          {lang === 'ID' ? 'Unduh QR Meja' : 'Download Table QR'}
+                          {a.downloadQr}
                         </a>
                       )}
                       <a href={tableOrderLink} target="_blank" rel="noreferrer" className="btn btn-quiet btn-sm">
-                        {lang === 'ID' ? 'Buka Link Meja ↗' : 'Open Table Link ↗'}
+                        {a.openTableLink} ↗
                       </a>
                     </div>
                   </div>
                   {tableQrUrl && (
                     <div className="receipt-qr-box">
-                      <img src={tableQrUrl} alt={`QR Meja ${qrTableNo}`} width="160" height="160" className="receipt-qr-img" />
-                      <span className="receipt-qr-caption">{lang === 'ID' ? `Meja #${qrTableNo || '1'} · Scan & Pesan` : `Table #${qrTableNo || '1'} · Scan & Order`}</span>
+                      <img src={tableQrUrl} alt={`QR ${a.tablePrefix} ${qrTableNo}`} width="160" height="160" className="receipt-qr-img" />
+                      <span className="receipt-qr-caption">{a.tablePrefix} #{qrTableNo || '1'} · {a.scanOrderCaption}</span>
                     </div>
                   )}
                 </div>
               </section>
               <section className="admin-card">
                 <div className="admin-card-head">
-                  <h1 className="h2">{t('ordersTab')}</h1>
-                  <button type="button" className="btn btn-quiet btn-sm" onClick={() => load(true)}>{t('refresh')}</button>
+                  <h1 className="h2">{a.navOrders}</h1>
+                  <button type="button" className="btn btn-quiet btn-sm" onClick={() => load(true)}>{a.refresh}</button>
                 </div>
                 <div className="actions" style={{ marginBottom: '1rem', flexWrap: 'wrap' }}>
                   {['all', 'pending', 'paid', 'demo-paid', 'served', 'cancelled'].map((st) => (
@@ -651,14 +657,14 @@ export default function AdminApp() {
                       className={`chip ${orderFilter === st ? 'is-active' : ''}`}
                       onClick={() => setOrderFilter(st)}
                     >
-                      {st === 'all' ? (lang === 'ID' ? 'Semua' : 'All') : (STATUS_LABEL[st] || st)}
+                      {st === 'all' ? a.all : (a.statuses[st] || STATUS_LABEL[st] || st)}
                     </button>
                   ))}
                   <input
                     type="search"
                     value={orderSearch}
                     onChange={(e) => setOrderSearch(e.target.value)}
-                    placeholder={lang === 'ID' ? 'Cari nama / order / meja…' : 'Search name / ref / table…'}
+                    placeholder={a.searchOrders}
                     style={{ maxWidth: '240px' }}
                   />
                 </div>
@@ -676,7 +682,7 @@ export default function AdminApp() {
             <section className="admin-card">
               <div className="admin-card-head">
                 <div>
-                  <h1 className="h2">{t('bookingsTab')}</h1>
+                  <h1 className="h2">{a.navBookings}</h1>
                   <p className="meta">
                     {lang === 'ID'
                       ? `Kursi aktif: ${seatStats.bookedSeats} terpesan · Sisa ${seatStats.remainingSeats}/${seatStats.totalSeats} (reset otomatis jam ${String(profile.seatResetHour ?? 21).padStart(2, '0')}:00 & hari berikutnya)`
@@ -685,9 +691,9 @@ export default function AdminApp() {
                 </div>
                 <div className="actions">
                   <button type="button" className="btn btn-quiet btn-sm" onClick={handleManualSeatReset}>
-                    {lang === 'ID' ? '↻ Reset Kursi Manual' : '↻ Reset Seats'}
+                    ↻ {a.resetSeatsManual}
                   </button>
-                  <button type="button" className="btn btn-quiet btn-sm" onClick={() => load(true)}>{t('refresh')}</button>
+                  <button type="button" className="btn btn-quiet btn-sm" onClick={() => load(true)}>{a.refresh}</button>
                 </div>
               </div>
               {renderBookings()}
@@ -705,15 +711,15 @@ export default function AdminApp() {
             return (
               <section className="admin-card">
                 <div className="admin-card-head">
-                  <h1 className="h2">{lang === 'ID' ? 'Log Aktivitas User' : 'User Activity Log'}</h1>
+                  <h1 className="h2">{a.userActivityLog}</h1>
                   <div className="actions">
-                    <button type="button" className="btn btn-quiet btn-sm" onClick={load}>{t('refresh')}</button>
+                    <button type="button" className="btn btn-quiet btn-sm" onClick={() => load(true)}>{a.refresh}</button>
                     <button
                       type="button"
                       className="btn btn-quiet btn-sm"
                       onClick={() => { clearLocalActivityLogs(); load(); }}
                     >
-                      {lang === 'ID' ? 'Bersihkan Log Lokal' : 'Clear Local Log'}
+                      {a.clearLocalLog}
                     </button>
                   </div>
                 </div>
@@ -725,81 +731,88 @@ export default function AdminApp() {
                       className={`chip ${activityFilter === ft ? 'is-active' : ''}`}
                       onClick={() => setActivityFilter(ft)}
                     >
-                      {ft === 'all' ? (lang === 'ID' ? 'Semua' : 'All') : ft}
+                      {a.activityTypes[ft] || ft}
                     </button>
                   ))}
                   <input
                     type="search"
                     value={activitySearch}
                     onChange={(e) => setActivitySearch(e.target.value)}
-                    placeholder={lang === 'ID' ? 'Cari user / aktivitas…' : 'Search user / activity…'}
+                    placeholder={a.searchActivity}
                     style={{ maxWidth: '240px' }}
                   />
                 </div>
                 {filtered.length ? (
                   <div className="admin-table">
                     {filtered.map((item) => (
-                      <div className="admin-table-row" key={item.id}>
-                        <div>
+                      <div className="admin-activity-row" key={item.id}>
+                        <div className="admin-row-main">
                           <b>{item.action}</b>
                           <span className="meta">
-                            {item.userEmail || 'Guest'} · {item.path || '/'} {item.detail ? `· ${item.detail}` : ''}
+                            {item.userEmail || a.guestLabel} · {item.path || '/'} {item.detail ? `· ${item.detail}` : ''}
                           </span>
                         </div>
-                        <span className="status-badge">{item.type}</span>
-                        <span className="meta">{new Date(item.createdAt).toLocaleString()}</span>
+                        <span className="status-badge">{a.activityTypes[item.type] || item.type}</span>
+                        <span className="meta admin-row-time">{new Date(item.createdAt).toLocaleString(lang === 'ID' ? 'id-ID' : 'en-GB')}</span>
                       </div>
                     ))}
                   </div>
                 ) : (
-                  <p className="meta">{lang === 'ID' ? 'Tidak ada aktivitas yang cocok.' : 'No matching activity found.'}</p>
+                  <p className="meta">{a.noMatchingActivity}</p>
                 )}
               </section>
             );
           })()}
 
           {section === 'categories' && (
-            <div className="admin-split">
+            <div className="admin-split admin-split-balanced">
               <section className="admin-card">
-                <div className="admin-card-head"><h1 className="h2">{t('categories')}</h1><button type="button" className="btn btn-primary btn-sm" onClick={openNewCategory}>+ {t('newCategory')}</button></div>
+                <div className="admin-card-head">
+                  <h1 className="h2">{a.categories}</h1>
+                  <button type="button" className="btn btn-primary btn-sm" onClick={openNewCategory}>+ {a.newCategory}</button>
+                </div>
                 <div className="admin-table">
-                  {categories.map((row) => (
-                    <div className="admin-table-row" key={row.id}>
-                      <div>
-                        <b>{row.name}</b>
-                        <span className="meta">{row.nameId || '—'} · {row.id}</span>
+                  {categories.map((row) => {
+                    const primaryName = lang === 'ID' ? (row.nameId || row.name) : row.name;
+                    const secondaryName = lang === 'ID' ? row.name : row.nameId;
+                    return (
+                      <div className="admin-category-row" key={row.id}>
+                        <div className="admin-row-main">
+                          <b>{primaryName}</b>
+                          <span className="meta">{secondaryName || '—'} · {row.id}</span>
+                        </div>
+                        <span className={`status-badge ${row.active ? 'status-paid' : 'status-cancelled'}`}>{row.active ? a.active : a.inactive}</span>
+                        <div className="admin-row-actions">
+                          <button type="button" className="link-button" onClick={() => setCategoryDraft(row)}>{a.edit}</button>
+                          <button type="button" className="link-button danger" onClick={() => removeCategory(row)}>{a.remove}</button>
+                        </div>
                       </div>
-                      <span className={`status-badge ${row.active ? 'status-paid' : 'status-cancelled'}`}>{row.active ? t('active') : t('inactive')}</span>
-                      <div className="admin-row-actions">
-                        <button type="button" className="link-button" onClick={() => setCategoryDraft(row)}>{t('edit')}</button>
-                        <button type="button" className="link-button danger" onClick={() => removeCategory(row)}>{t('remove')}</button>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </section>
               <section className="admin-card">
-                <h2>{categoryDraft.id ? t('editCategory') : t('newCategory')}</h2>
+                <h2>{categoryDraft.id ? a.editCategory : a.newCategory}</h2>
                 <form className="admin-form" onSubmit={submitCategory}>
-                  <label className="field"><span>{t('categoryId')}</span>
+                  <label className="field"><span>{a.categoryId}</span>
                     <input value={categoryDraft.id} disabled={Boolean(categoryDraft.id)} onChange={(e) => setCategoryDraft({ ...categoryDraft, id: slug(e.target.value) })} required />
                   </label>
-                  <label className="field"><span>{t('categoryName')}</span>
+                  <label className="field"><span>{a.categoryNameEn}</span>
                     <input value={categoryDraft.name} onChange={(e) => {
                       const name = e.target.value;
                       setCategoryDraft((current) => ({ ...current, name, id: current.id || slug(name) }));
                     }} required />
                   </label>
-                  <label className="field"><span>{t('categoryNameId')}</span>
+                  <label className="field"><span>{a.categoryNameId}</span>
                     <input value={categoryDraft.nameId} onChange={(e) => setCategoryDraft({ ...categoryDraft, nameId: e.target.value })} />
                   </label>
-                  <label className="field"><span>{t('sortOrder')}</span>
+                  <label className="field"><span>{a.sortOrder}</span>
                     <input type="number" value={categoryDraft.sortOrder} onChange={(e) => setCategoryDraft({ ...categoryDraft, sortOrder: Number(e.target.value) })} />
                   </label>
-                  <label className="check-field"><input type="checkbox" checked={categoryDraft.active} onChange={(e) => setCategoryDraft({ ...categoryDraft, active: e.target.checked })} /> {t('active')}</label>
+                  <label className="check-field"><input type="checkbox" checked={categoryDraft.active} onChange={(e) => setCategoryDraft({ ...categoryDraft, active: e.target.checked })} /> {a.active}</label>
                   <div className="actions">
-                    <button type="submit" className="btn btn-primary">{t('save')}</button>
-                    <button type="button" className="btn btn-quiet" onClick={openNewCategory}>{t('cancel')}</button>
+                    <button type="submit" className="btn btn-primary">{a.save}</button>
+                    <button type="button" className="btn btn-quiet" onClick={openNewCategory}>{a.cancel}</button>
                   </div>
                 </form>
               </section>
@@ -809,73 +822,81 @@ export default function AdminApp() {
           {section === 'products' && (
             <div className="admin-split wide">
               <section className="admin-card">
-                <div className="admin-card-head"><h1 className="h2">{t('products')}</h1><button type="button" className="btn btn-primary btn-sm" onClick={openNewProduct}>+ {t('newProduct')}</button></div>
+                <div className="admin-card-head">
+                  <h1 className="h2">{a.products}</h1>
+                  <button type="button" className="btn btn-primary btn-sm" onClick={openNewProduct}>+ {a.newProduct}</button>
+                </div>
                 <div className="admin-table">
-                  {products.map((row, index) => (
-                    <div className="admin-table-row" key={row.id}>
-                      <img
-                        className="admin-thumb"
-                        src={imageFor(row, index)}
-                        alt="" width="72" height="56" loading="lazy"
-                        onError={(event) => { event.currentTarget.src = imageFallbackUrl(); }}
-                      />
-                      <div>
-                        <b>{row.name}</b>
-                        <span className="meta">{row.id} · {categories.find((c) => c.id === row.category)?.name || row.category}</span>
+                  {products.map((row, index) => {
+                    const cat = categories.find((c) => c.id === row.category);
+                    const catName = cat ? (lang === 'ID' ? (cat.nameId || cat.name) : cat.name) : row.category;
+                    const dishTitle = localizeDish(row, lang).name;
+                    return (
+                      <div className="admin-product-row" key={row.id}>
+                        <img
+                          className="admin-thumb"
+                          src={imageFor(row, index)}
+                          alt="" width="72" height="56" loading="lazy"
+                          onError={(event) => { event.currentTarget.src = imageFallbackUrl(); }}
+                        />
+                        <div className="admin-row-main">
+                          <b>{dishTitle}</b>
+                          <span className="meta">{row.id} · {catName}</span>
+                        </div>
+                        <b className="admin-price">{fmt(row.price)}</b>
+                        <span className={`status-badge ${row.active ? 'status-paid' : 'status-cancelled'}`}>{row.active ? a.active : a.inactive}</span>
+                        <div className="admin-row-actions">
+                          <button type="button" className="link-button" onClick={() => setProductDraft(row)}>{a.edit}</button>
+                          <button type="button" className="link-button danger" onClick={() => removeProduct(row)}>{a.remove}</button>
+                        </div>
                       </div>
-                      <b className="admin-price">{fmt(row.price)}</b>
-                      <span className={`status-badge ${row.active ? 'status-paid' : 'status-cancelled'}`}>{row.active ? t('active') : t('inactive')}</span>
-                      <div className="admin-row-actions">
-                        <button type="button" className="link-button" onClick={() => setProductDraft(row)}>{t('edit')}</button>
-                        <button type="button" className="link-button danger" onClick={() => removeProduct(row)}>{t('remove')}</button>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </section>
               <section className="admin-card">
-                <h2>{productDraft.id ? t('editProduct') : t('newProduct')}</h2>
+                <h2>{productDraft.id ? a.editProduct : a.newProduct}</h2>
                 <form className="admin-form" onSubmit={submitProduct}>
                   <div className="admin-form-grid">
-                    <label className="field"><span>{t('productName')}</span>
+                    <label className="field"><span>{a.productName}</span>
                       <input value={productDraft.name} onChange={(e) => setProductField('name', e.target.value)} required />
                     </label>
-                    <label className="field"><span>{t('productId')}</span>
-                      <input value={productDraft.id} disabled={Boolean(productDraft.id)} placeholder={t('autoGenerated')} onChange={(e) => setProductField('id', slug(e.target.value))} />
+                    <label className="field"><span>{a.productId}</span>
+                      <input value={productDraft.id} disabled={Boolean(productDraft.id)} placeholder={a.autoGenerated} onChange={(e) => setProductField('id', slug(e.target.value))} />
                     </label>
-                    <label className="field"><span>{t('category')}</span>
+                    <label className="field"><span>{a.category}</span>
                       <select value={productDraft.category} onChange={(e) => setProductField('category', e.target.value)} required>
                         <option value="">—</option>
-                        {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                        {categories.map((c) => <option key={c.id} value={c.id}>{lang === 'ID' ? (c.nameId || c.name) : c.name}</option>)}
                       </select>
                     </label>
-                    <label className="field"><span>{t('priceEur')}</span>
+                    <label className="field"><span>{a.priceEur}</span>
                       <input type="number" min="0" step="0.01" value={productDraft.price} onChange={(e) => setProductField('price', Number(e.target.value))} required />
                     </label>
-                    <label className="field admin-span-2"><span>{t('imageUrl')}</span>
+                    <label className="field admin-span-2"><span>{a.imageUrl}</span>
                       <input value={productDraft.imageUrl} placeholder="https://…" onChange={(e) => setProductField('imageUrl', e.target.value)} />
                     </label>
-                    <label className="field"><span>{t('dishType')}</span>
+                    <label className="field"><span>{a.dishType}</span>
                       <input value={productDraft.dishType} placeholder="wagyu, tomahawk…" onChange={(e) => setProductField('dishType', e.target.value)} />
                     </label>
-                    <label className="field"><span>{t('sortOrder')}</span>
+                    <label className="field"><span>{a.sortOrder}</span>
                       <input type="number" value={productDraft.sortOrder} onChange={(e) => setProductField('sortOrder', Number(e.target.value))} />
                     </label>
-                    <label className="field admin-span-2"><span>{t('description')}</span>
+                    <label className="field admin-span-2"><span>{a.descriptionEn}</span>
                       <textarea rows="2" value={productDraft.description} onChange={(e) => setProductField('description', e.target.value)} />
                     </label>
-                    <label className="field admin-span-2"><span>{t('descriptionId')}</span>
+                    <label className="field admin-span-2"><span>{a.descriptionId}</span>
                       <textarea rows="2" value={productDraft.descriptionId} onChange={(e) => setProductField('descriptionId', e.target.value)} />
                     </label>
-                    <label className="field"><span>{t('weight')}</span><input value={productDraft.weight} onChange={(e) => setProductField('weight', e.target.value)} /></label>
-                    <label className="field"><span>{t('preparation')}</span><input value={productDraft.recommendedTemp} onChange={(e) => setProductField('recommendedTemp', e.target.value)} /></label>
-                    <label className="field admin-span-2"><span>{t('provenance')}</span><input value={productDraft.provenance} onChange={(e) => setProductField('provenance', e.target.value)} /></label>
-                    <label className="field admin-span-2"><span>{t('ingredients')} ({t('onePerLine')})</span>
+                    <label className="field"><span>{a.weight}</span><input value={productDraft.weight} onChange={(e) => setProductField('weight', e.target.value)} /></label>
+                    <label className="field"><span>{a.preparation}</span><input value={productDraft.recommendedTemp} onChange={(e) => setProductField('recommendedTemp', e.target.value)} /></label>
+                    <label className="field admin-span-2"><span>{a.provenance}</span><input value={productDraft.provenance} onChange={(e) => setProductField('provenance', e.target.value)} /></label>
+                    <label className="field admin-span-2"><span>{a.ingredients} ({a.onePerLine})</span>
                       <textarea rows="3" value={productDraft.ingredients.join('\n')} onChange={(e) => setProductField('ingredients', splitList(e.target.value))} />
                     </label>
-                    <label className="check-field"><input type="checkbox" checked={productDraft.chefRecommended} onChange={(e) => setProductField('chefRecommended', e.target.checked)} /> {t('chefsChoice')}</label>
-                    <label className="check-field"><input type="checkbox" checked={productDraft.glutenFree} onChange={(e) => setProductField('glutenFree', e.target.checked)} /> {t('glutenFree')}</label>
-                    <label className="check-field"><input type="checkbox" checked={productDraft.active} onChange={(e) => setProductField('active', e.target.checked)} /> {t('active')}</label>
+                    <label className="check-field"><input type="checkbox" checked={productDraft.chefRecommended} onChange={(e) => setProductField('chefRecommended', e.target.checked)} /> {a.chefsChoice}</label>
+                    <label className="check-field"><input type="checkbox" checked={productDraft.glutenFree} onChange={(e) => setProductField('glutenFree', e.target.checked)} /> {a.glutenFree}</label>
+                    <label className="check-field"><input type="checkbox" checked={productDraft.active} onChange={(e) => setProductField('active', e.target.checked)} /> {a.active}</label>
                   </div>
                   <div className="admin-preview">
                     <img
@@ -883,11 +904,11 @@ export default function AdminApp() {
                       alt="" width="240" height="150"
                       onError={(event) => { event.currentTarget.src = imageFallbackUrl(); }}
                     />
-                    <span className="meta">{t('imagePreviewNote')}</span>
+                    <span className="meta">{a.imagePreviewNote}</span>
                   </div>
                   <div className="actions">
-                    <button type="submit" className="btn btn-primary">{t('save')}</button>
-                    <button type="button" className="btn btn-quiet" onClick={openNewProduct}>{t('cancel')}</button>
+                    <button type="submit" className="btn btn-primary">{a.save}</button>
+                    <button type="button" className="btn btn-quiet" onClick={openNewProduct}>{a.cancel}</button>
                   </div>
                 </form>
               </section>
@@ -897,19 +918,19 @@ export default function AdminApp() {
           {section === 'settings' && (
             <section className="admin-card admin-settings">
               <div className="admin-card-head">
-                <div><h1 className="h2">{t('profileSettings')}</h1><p className="lede">{t('profileLede')}</p></div>
-                <span className="admin-source">{source === 'supabase' ? 'Supabase' : source === 'demo' ? t('demoData') : 'Local'}</span>
+                <div><h1 className="h2">{a.profileSettings}</h1><p className="lede">{a.profileLede}</p></div>
+                <span className="admin-source">{source === 'supabase' ? 'Supabase' : source === 'demo' ? t('demoData') : a.localOnly}</span>
               </div>
               <form className="admin-form" onSubmit={submitProfile}>
                 <div className="admin-form-grid">
-                  <label className="field"><span>{t('restaurantName')}</span><input value={profileDraft.name} onChange={(e) => setProfileDraft({ ...profileDraft, name: e.target.value })} required /></label>
-                  <label className="field"><span>{t('email')}</span><input type="email" value={profileDraft.email} onChange={(e) => setProfileDraft({ ...profileDraft, email: e.target.value })} /></label>
-                  <label className="field admin-span-2"><span>{t('tagline')}</span><input value={profileDraft.tagline} onChange={(e) => setProfileDraft({ ...profileDraft, tagline: e.target.value })} /></label>
-                  <label className="field admin-span-2"><span>{t('taglineId')}</span><input value={profileDraft.taglineId} onChange={(e) => setProfileDraft({ ...profileDraft, taglineId: e.target.value })} /></label>
-                  <label className="field admin-span-2"><span>{t('address')}</span><input value={profileDraft.address} onChange={(e) => setProfileDraft({ ...profileDraft, address: e.target.value })} /></label>
-                  <label className="field"><span>{t('phone')}</span><input value={profileDraft.phone} onChange={(e) => setProfileDraft({ ...profileDraft, phone: e.target.value })} /></label>
+                  <label className="field"><span>{a.restaurantName}</span><input value={profileDraft.name} onChange={(e) => setProfileDraft({ ...profileDraft, name: e.target.value })} required /></label>
+                  <label className="field"><span>{a.email}</span><input type="email" value={profileDraft.email} onChange={(e) => setProfileDraft({ ...profileDraft, email: e.target.value })} /></label>
+                  <label className="field admin-span-2"><span>{a.taglineEn}</span><input value={profileDraft.tagline} onChange={(e) => setProfileDraft({ ...profileDraft, tagline: e.target.value })} /></label>
+                  <label className="field admin-span-2"><span>{a.taglineId}</span><input value={profileDraft.taglineId} onChange={(e) => setProfileDraft({ ...profileDraft, taglineId: e.target.value })} /></label>
+                  <label className="field admin-span-2"><span>{a.address}</span><input value={profileDraft.address} onChange={(e) => setProfileDraft({ ...profileDraft, address: e.target.value })} /></label>
+                  <label className="field"><span>{a.phone}</span><input value={profileDraft.phone} onChange={(e) => setProfileDraft({ ...profileDraft, phone: e.target.value })} /></label>
                   <label className="field">
-                    <span>{lang === 'ID' ? 'Jumlah Total Kursi' : 'Total Seats'} ({lang === 'ID' ? `Terpesan ${seatStats.bookedSeats} · Sisa ${seatStats.remainingSeats}` : `Booked ${seatStats.bookedSeats} · Left ${seatStats.remainingSeats}`})</span>
+                    <span>{a.totalSeats} ({a.booked} {seatStats.bookedSeats} · {a.left} {seatStats.remainingSeats})</span>
                     <input
                       type="number"
                       min="0"
@@ -918,7 +939,7 @@ export default function AdminApp() {
                     />
                   </label>
                   <label className="field">
-                    <span>{lang === 'ID' ? 'Batas Jam Reset Kursi (0–23)' : 'Daily Seat Reset Hour (0–23)'}</span>
+                    <span>{a.seatResetHour}</span>
                     <input
                       type="number"
                       min="0"
@@ -927,14 +948,15 @@ export default function AdminApp() {
                       onChange={(e) => setProfileDraft({ ...profileDraft, seatResetHour: Math.min(23, Math.max(0, Number(e.target.value) || 0)) })}
                     />
                   </label>
-                  <label className="field admin-span-2"><span>{t('heroImage')}</span><input value={profileDraft.heroImage} placeholder="https://…" onChange={(e) => setProfileDraft({ ...profileDraft, heroImage: e.target.value })} /></label>
-                  <label className="field admin-span-2"><span>{t('dressCode')}</span><textarea rows="2" value={profileDraft.dressCode} onChange={(e) => setProfileDraft({ ...profileDraft, dressCode: e.target.value })} /></label>
-                  <label className="field admin-span-2"><span>{t('dressCodeId')}</span><textarea rows="2" value={profileDraft.dressCodeId} onChange={(e) => setProfileDraft({ ...profileDraft, dressCodeId: e.target.value })} /></label>
+                  <label className="field admin-span-2"><span>{a.heroImage}</span><input value={profileDraft.heroImage} placeholder="https://…" onChange={(e) => setProfileDraft({ ...profileDraft, heroImage: e.target.value })} /></label>
+                  <label className="field admin-span-2"><span>{a.dressCodeEn}</span><textarea rows="2" value={profileDraft.dressCode} onChange={(e) => setProfileDraft({ ...profileDraft, dressCode: e.target.value })} /></label>
+                  <label className="field admin-span-2"><span>{a.dressCodeId}</span><textarea rows="2" value={profileDraft.dressCodeId} onChange={(e) => setProfileDraft({ ...profileDraft, dressCodeId: e.target.value })} /></label>
                 </div>
-                <div className="actions"><button type="submit" className="btn btn-primary">{t('saveChanges')}</button></div>
+                <div className="actions"><button type="submit" className="btn btn-primary">{a.saveChanges}</button></div>
               </form>
             </section>
           )}
+          </div>
         </main>
       </div>
 

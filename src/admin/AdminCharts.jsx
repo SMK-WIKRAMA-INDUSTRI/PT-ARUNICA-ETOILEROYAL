@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useI18n } from '../i18n.jsx';
 
 const rupiahShort = (v) => {
   const n = Number(v) || 0;
@@ -9,10 +10,15 @@ const rupiahShort = (v) => {
 
 const rupiah = (v) => `Rp ${new Intl.NumberFormat('id-ID').format(Number(v) || 0)}`;
 
-const DAY_NAMES = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+const DAY_NAMES = {
+  ID: ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'],
+  EN: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+};
 
 export default function AdminCharts({ orders = [], bookings = [], seatStats }) {
+  const { isId } = useI18n();
   const [hoveredDay, setHoveredDay] = useState(null);
+  const dayNames = DAY_NAMES[isId ? 'ID' : 'EN'];
 
   const dailySeries = useMemo(() => {
     const days = [];
@@ -23,7 +29,7 @@ export default function AdminCharts({ orders = [], bookings = [], seatStats }) {
       const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
       days.push({
         iso,
-        label: DAY_NAMES[d.getDay()],
+        label: dayNames[d.getDay()],
         revenue: 0,
         count: 0,
       });
@@ -39,7 +45,7 @@ export default function AdminCharts({ orders = [], bookings = [], seatStats }) {
       }
     }
     return days;
-  }, [orders]);
+  }, [orders, dayNames]);
 
   const maxRev = Math.max(1, ...dailySeries.map((d) => d.revenue));
   const totalWeekRev = dailySeries.reduce((s, d) => s + d.revenue, 0);
@@ -68,14 +74,14 @@ export default function AdminCharts({ orders = [], bookings = [], seatStats }) {
       <section className="admin-card admin-chart-card">
         <div className="admin-card-head">
           <div>
-            <h2>Tren Pendapatan &amp; Pesanan (7 Hari)</h2>
+            <h2>{isId ? 'Tren Pendapatan & Pesanan (7 Hari)' : 'Revenue & Orders Trend (7 Days)'}</h2>
             <p className="meta">
               {hoveredDay
-                ? `${hoveredDay.label} (${hoveredDay.iso}): ${rupiah(hoveredDay.revenue)} · ${hoveredDay.count} pesanan`
-                : `Total 7 hari: ${rupiah(totalWeekRev)} · ${totalWeekOrders} pesanan`}
+                ? `${hoveredDay.label} (${hoveredDay.iso}): ${rupiah(hoveredDay.revenue)} · ${hoveredDay.count} ${isId ? 'pesanan' : 'orders'}`
+                : `${isId ? 'Total 7 hari' : '7-day total'}: ${rupiah(totalWeekRev)} · ${totalWeekOrders} ${isId ? 'pesanan' : 'orders'}`}
             </p>
           </div>
-          <span className="admin-chart-pill">{rupiahShort(maxRev)} maks</span>
+          <span className="admin-chart-pill">{rupiahShort(maxRev)} {isId ? 'maks' : 'max'}</span>
         </div>
         <div className="admin-bar-chart" role="img" aria-label="Grafik tren pendapatan 7 hari terakhir">
           {dailySeries.map((day) => {
@@ -102,9 +108,11 @@ export default function AdminCharts({ orders = [], bookings = [], seatStats }) {
       <section className="admin-card admin-chart-card">
         <div className="admin-card-head">
           <div>
-            <h2>Okupansi Kursi &amp; Status Booking</h2>
+            <h2>{isId ? 'Okupansi Kursi & Status Booking' : 'Seat Occupancy & Booking Status'}</h2>
             <p className="meta">
-              {seatStats.bookedSeats} terpesan · {seatStats.remainingSeats} tersedia dari {seatStats.totalSeats} kursi
+              {isId
+                ? `${seatStats.bookedSeats} terpesan · ${seatStats.remainingSeats} tersedia dari ${seatStats.totalSeats} kursi`
+                : `${seatStats.bookedSeats} booked · ${seatStats.remainingSeats} available of ${seatStats.totalSeats} seats`}
             </p>
           </div>
         </div>
@@ -123,20 +131,20 @@ export default function AdminCharts({ orders = [], bookings = [], seatStats }) {
             </svg>
             <div className="admin-donut-center">
               <b>{occupiedPct}%</b>
-              <span>Terisi</span>
+              <span>{isId ? 'Terisi' : 'Occupied'}</span>
             </div>
           </div>
           <div className="admin-status-bars">
             <div className="admin-status-bar-row">
-              <div><span>Terima</span><b>{bookingCounts.terima}</b></div>
+              <div><span>{isId ? 'Terima' : 'Accepted'}</span><b>{bookingCounts.terima}</b></div>
               <div className="admin-progress"><i className="is-ok" style={{ width: `${Math.round((bookingCounts.terima / bookingCounts.total) * 100)}%` }} /></div>
             </div>
             <div className="admin-status-bar-row">
-              <div><span>Proses</span><b>{bookingCounts.proses}</b></div>
+              <div><span>{isId ? 'Proses' : 'In Process'}</span><b>{bookingCounts.proses}</b></div>
               <div className="admin-progress"><i className="is-warn" style={{ width: `${Math.round((bookingCounts.proses / bookingCounts.total) * 100)}%` }} /></div>
             </div>
             <div className="admin-status-bar-row">
-              <div><span>Tolak</span><b>{bookingCounts.tolak}</b></div>
+              <div><span>{isId ? 'Tolak' : 'Declined'}</span><b>{bookingCounts.tolak}</b></div>
               <div className="admin-progress"><i className="is-bad" style={{ width: `${Math.round((bookingCounts.tolak / bookingCounts.total) * 100)}%` }} /></div>
             </div>
           </div>

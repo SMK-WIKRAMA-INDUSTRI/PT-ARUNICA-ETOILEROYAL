@@ -2381,3 +2381,193 @@ button.account-chip {
   color: var(--ink);
   background: var(--panel-soft);
 }
+
+/* --- Admin Console Bilingual Switcher, Row Grid Fixes & Rionix-inspired Micro-interactions --- */
+.admin-lang-switch {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--panel-soft);
+  gap: 2px;
+}
+
+.admin-lang-switch .lc-btn {
+  min-width: 34px;
+  height: 26px;
+  padding: 0 9px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  border-radius: 999px;
+  transition: background-color 180ms ease, color 180ms ease, transform 160ms ease;
+}
+
+.admin-lang-switch .lc-btn:active {
+  transform: scale(0.94);
+}
+
+.admin-sync-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.admin-sync-icon {
+  display: inline-block;
+  transition: transform 240ms ease;
+}
+
+.admin-sync-icon.is-spinning {
+  animation: adminSpin 0.85s linear infinite;
+}
+
+.admin-panel-enter {
+  display: grid;
+  gap: 1.25rem;
+  animation: adminPanelEnter 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.admin-split-balanced {
+  align-items: stretch;
+}
+
+.admin-category-row,
+.admin-activity-row,
+.admin-product-row {
+  display: grid;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), border-color 220ms ease, box-shadow 220ms ease, background-color 220ms ease;
+  animation: adminRowReveal 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.admin-category-row {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+
+.admin-activity-row {
+  grid-template-columns: minmax(220px, 1.5fr) auto auto;
+}
+
+.admin-product-row {
+  grid-template-columns: 56px minmax(0, 1fr) auto auto auto;
+}
+
+.admin-category-row:hover,
+.admin-activity-row:hover,
+.admin-product-row:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--gold) 55%, var(--line));
+  box-shadow: 0 10px 24px -18px rgba(38, 28, 15, 0.35);
+}
+
+.admin-row-main {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.admin-row-main b,
+.admin-row-main .meta {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.admin-row-time {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.status-badge {
+  width: fit-content;
+  max-width: max-content;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.admin-shell .btn,
+.admin-shell .chip {
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 200ms ease, background-color 180ms ease, border-color 180ms ease;
+}
+
+.admin-shell .btn:active:not(:disabled),
+.admin-shell .chip:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.admin-shell .btn-primary:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px -10px color-mix(in srgb, var(--gold) 70%, transparent);
+}
+
+.admin-toast {
+  animation: adminToastIn 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes adminPanelEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes adminRowReveal {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes adminSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes adminToastIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (max-width: 720px) {
+  .admin-category-row,
+  .admin-activity-row {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .admin-product-row {
+    grid-template-columns: 56px minmax(0, 1fr);
+  }
+
+  .admin-product-row .admin-price,
+  .admin-product-row .status-badge,
+  .admin-product-row .admin-row-actions {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  .admin-row-time {
+    white-space: normal;
+  }
+}
