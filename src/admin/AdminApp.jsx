@@ -22,6 +22,32 @@ import { isSupabaseConfigured, supabase } from '../lib/supabase.js';
 import { clearLocalActivityLogs, loadActivityLogs, logUserActivity } from '../lib/activityLog.js';
 import { triggerManualSeatReset, useSeatStats } from '../lib/seats.js';
 import AdminCharts from './AdminCharts.jsx';
+import {
+  IconActivity,
+  IconArrowRight,
+  IconBookings,
+  IconCategories,
+  IconCheckCircle,
+  IconChevronLeft,
+  IconClock,
+  IconClose,
+  IconCrown,
+  IconDashboard,
+  IconDownload,
+  IconExternalLink,
+  IconGlobe,
+  IconLogOut,
+  IconMenu,
+  IconOrders,
+  IconPlus,
+  IconProducts,
+  IconReset,
+  IconRevenue,
+  IconSearch,
+  IconSeats,
+  IconSettings,
+  IconSync,
+} from './AdminIcons.jsx';
 
 const STATUS_LABEL = {
   pending: 'Menunggu', paid: 'Lunas', 'demo-paid': 'Demo Lunas', failed: 'Gagal',
@@ -83,6 +109,7 @@ export default function AdminApp() {
   const toastTimer = useRef(null);
   const [authOpen, setAuthOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   const [categoryDraft, setCategoryDraft] = useState(blankCategory);
   const [productDraft, setProductDraft] = useState(blankProduct);
@@ -183,15 +210,32 @@ export default function AdminApp() {
   const [recentOrderTab, setRecentOrderTab] = useState('all');
   const [recentBookingTab, setRecentBookingTab] = useState('all');
 
-  const navItems = useMemo(() => [
-    { id: 'overview', label: a.navOverview, icon: '▦' },
-    { id: 'orders', label: a.navOrders, icon: '▤' },
-    { id: 'bookings', label: a.navBookings, icon: '◫' },
-    { id: 'activity', label: a.navActivity, icon: '◉' },
-    { id: 'categories', label: a.navCategories, icon: '◈' },
-    { id: 'products', label: a.navProducts, icon: '◇' },
-    { id: 'settings', label: a.navSettings, icon: '⚙' }
-  ], [a]);
+  const navGroups = useMemo(() => [
+    {
+      title: a.navGroupOperations,
+      items: [
+        { id: 'overview', label: a.navOverview, Icon: IconDashboard },
+        { id: 'orders', label: a.navOrders, Icon: IconOrders, badge: pendingOrders > 0 ? pendingOrders : orders.length, badgeTone: pendingOrders > 0 ? 'alert' : 'neutral' },
+        { id: 'bookings', label: a.navBookings, Icon: IconBookings, badge: bookings.length },
+        { id: 'activity', label: a.navActivity, Icon: IconActivity, badge: activities.length },
+      ],
+    },
+    {
+      title: a.navGroupCatalog,
+      items: [
+        { id: 'categories', label: a.navCategories, Icon: IconCategories, badge: categories.length },
+        { id: 'products', label: a.navProducts, Icon: IconProducts, badge: products.length },
+      ],
+    },
+    {
+      title: a.navGroupSystem,
+      items: [
+        { id: 'settings', label: a.navSettings, Icon: IconSettings },
+      ],
+    },
+  ], [a, pendingOrders, orders.length, bookings.length, activities.length, categories.length, products.length]);
+
+  const navItems = useMemo(() => navGroups.flatMap((g) => g.items), [navGroups]);
 
   const setProductField = (key, value) => setProductDraft((current) => ({ ...current, [key]: value }));
 
@@ -448,40 +492,111 @@ export default function AdminApp() {
     );
   };
 
+  const userInitial = String(user?.email || 'A').trim().charAt(0).toUpperCase() || 'A';
+
   return (
-    <div className="admin-shell">
-      <aside className={`admin-sidebar ${mobileNavOpen ? 'is-open' : ''}`}>
+    <div className={`admin-shell ${sidebarCollapsed ? 'is-collapsed' : ''}`}>
+      {mobileNavOpen && (
+        <button
+          type="button"
+          className="admin-sidebar-backdrop"
+          aria-label={a.close}
+          onClick={() => setMobileNavOpen(false)}
+        />
+      )}
+      <aside className={`admin-sidebar ${mobileNavOpen ? 'is-open' : ''} ${sidebarCollapsed ? 'is-collapsed' : ''}`}>
         <div className="admin-brand">
-          <span className="admin-brand-mark" aria-hidden="true">✦</span>
-          <span>
-            <b>{profile.name}</b>
-            <small>{t('adminBadge')} · {t('dashboard')}</small>
+          <span className="admin-brand-mark" aria-hidden="true">
+            <IconCrown size={18} />
           </span>
+          <span className="admin-brand-text">
+            <b>{profile.name}</b>
+            <small>{t('adminBadge')} · {a.navOverview}</small>
+          </span>
+          <button
+            type="button"
+            className="admin-sidebar-toggle"
+            aria-label={sidebarCollapsed ? a.expandSidebar : a.collapseSidebar}
+            title={sidebarCollapsed ? a.expandSidebar : a.collapseSidebar}
+            onClick={() => setSidebarCollapsed((c) => !c)}
+          >
+            <IconChevronLeft size={15} rotated={sidebarCollapsed} />
+          </button>
         </div>
-        <nav aria-label={t('dashboard')} className="admin-nav">
-          {navItems.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={section === item.id ? 'is-active' : ''}
-              aria-current={section === item.id ? 'page' : undefined}
-              onClick={() => { setSection(item.id); setMobileNavOpen(false); }}
-            >
-              <span aria-hidden="true">{item.icon}</span>{item.label}
-            </button>
+
+        <nav aria-label={a.navOverview} className="admin-nav">
+          {navGroups.map((group) => (
+            <div className="admin-nav-group" key={group.title}>
+              <span className="admin-nav-group-label">{group.title}</span>
+              <div className="admin-nav-items">
+                {group.items.map((item) => {
+                  const IconComp = item.Icon;
+                  const active = section === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={`admin-nav-btn ${active ? 'is-active' : ''}`}
+                      aria-current={active ? 'page' : undefined}
+                      title={sidebarCollapsed ? item.label : undefined}
+                      onClick={() => { setSection(item.id); setMobileNavOpen(false); }}
+                    >
+                      <span className="admin-nav-icon" aria-hidden="true">
+                        <IconComp size={16} />
+                      </span>
+                      <span className="admin-nav-label">{item.label}</span>
+                      {typeof item.badge === 'number' && (
+                        <span className={`admin-nav-badge ${item.badgeTone === 'alert' ? 'is-alert' : ''}`}>
+                          {item.badge}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           ))}
         </nav>
+
         <div className="admin-sidebar-foot">
-          <span className="meta">{a.signedInAs}<br /><b>{user?.email}</b></span>
-          <button type="button" className="btn btn-quiet btn-sm btn-wide" onClick={navigateSite}>{a.backToSite}</button>
-          <button type="button" className="btn btn-quiet btn-sm btn-wide" onClick={async () => { await signOut(); navigate('site'); }}>{a.signOut}</button>
+          <div className="admin-user-card" title={user?.email || ''}>
+            <span className="admin-user-avatar" aria-hidden="true">
+              {userInitial}
+              <span className="admin-user-dot" />
+            </span>
+            <div className="admin-user-meta">
+              <b>{user?.email}</b>
+              <small>{a.adminRoleBadge}</small>
+            </div>
+          </div>
+          <div className="admin-foot-actions">
+            <button
+              type="button"
+              className="btn btn-quiet btn-sm admin-foot-btn"
+              title={a.backToSite}
+              onClick={navigateSite}
+            >
+              <IconGlobe size={15} />
+              <span className="admin-foot-label">{a.backToSite}</span>
+            </button>
+            <button
+              type="button"
+              className="btn btn-quiet btn-sm admin-foot-btn"
+              title={a.signOut}
+              onClick={async () => { await signOut(); navigate('site'); }}
+            >
+              <IconLogOut size={15} />
+              <span className="admin-foot-label">{a.signOut}</span>
+            </button>
+          </div>
         </div>
       </aside>
 
       <div className="admin-main">
         <header className="admin-topbar">
           <button type="button" className="btn btn-quiet btn-sm admin-menu-toggle" aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen(!mobileNavOpen)}>
-            {mobileNavOpen ? a.close : a.menu}
+            {mobileNavOpen ? <IconClose size={15} /> : <IconMenu size={15} />}
+            <span>{mobileNavOpen ? a.close : a.menu}</span>
           </button>
           <div className="admin-topbar-title">
             <span className="hero-eyebrow">{a.consoleEyebrow}</span>
@@ -496,7 +611,7 @@ export default function AdminApp() {
               {isSupabaseConfigured && user && !user.isDemo ? a.supabaseLocal : source === 'supabase' ? 'Supabase' : a.localOnly}
             </span>
             <button type="button" className={`btn btn-quiet btn-sm admin-sync-btn ${loading ? 'is-loading' : ''}`} onClick={() => load(true)} disabled={loading}>
-              <span className={`admin-sync-icon ${loading ? 'is-spinning' : ''}`} aria-hidden="true">↻</span>
+              <IconSync size={14} className={`admin-sync-icon ${loading ? 'is-spinning' : ''}`} />
               <span>{loading ? a.syncing : a.sync}</span>
             </button>
           </div>
@@ -528,22 +643,28 @@ export default function AdminApp() {
               </div>
               <div className="admin-stat-grid">
                 <button type="button" className="admin-stat is-clickable" onClick={() => { setOrderFilter('all'); setSection('orders'); }}>
-                  <span>{a.statRevenue}</span><b>{rupiah(revenue)}</b>
+                  <span className="admin-stat-head"><span>{a.statRevenue}</span><span className="admin-stat-icon"><IconRevenue size={15} /></span></span>
+                  <b>{rupiah(revenue)}</b>
                 </button>
                 <button type="button" className="admin-stat is-clickable" onClick={() => { setOrderFilter('paid'); setSection('orders'); }}>
-                  <span>{a.statPaidOrders}</span><b>{paidOrders.length}</b>
+                  <span className="admin-stat-head"><span>{a.statPaidOrders}</span><span className="admin-stat-icon"><IconCheckCircle size={15} /></span></span>
+                  <b>{paidOrders.length}</b>
                 </button>
                 <button type="button" className="admin-stat is-clickable" onClick={() => { setOrderFilter('pending'); setSection('orders'); }}>
-                  <span>{a.statPendingOrders}</span><b>{pendingOrders}</b>
+                  <span className="admin-stat-head"><span>{a.statPendingOrders}</span><span className="admin-stat-icon"><IconClock size={15} /></span></span>
+                  <b>{pendingOrders}</b>
                 </button>
                 <button type="button" className="admin-stat is-clickable" onClick={() => setSection('bookings')}>
-                  <span>{a.statBookings}</span><b>{bookings.length}</b>
+                  <span className="admin-stat-head"><span>{a.statBookings}</span><span className="admin-stat-icon"><IconBookings size={15} /></span></span>
+                  <b>{bookings.length}</b>
                 </button>
                 <button type="button" className="admin-stat is-clickable" onClick={() => setSection('bookings')}>
-                  <span>{a.statSeats}</span><b>{seatStats.remainingSeats} / {seatStats.totalSeats} {a.seatsUnit}</b>
+                  <span className="admin-stat-head"><span>{a.statSeats}</span><span className="admin-stat-icon"><IconSeats size={15} /></span></span>
+                  <b>{seatStats.remainingSeats} / {seatStats.totalSeats} {a.seatsUnit}</b>
                 </button>
                 <button type="button" className="admin-stat is-clickable" onClick={() => setSection('products')}>
-                  <span>{a.statCatalog}</span><b>{products.length} / {categories.length}</b>
+                  <span className="admin-stat-head"><span>{a.statCatalog}</span><span className="admin-stat-icon"><IconProducts size={15} /></span></span>
+                  <b>{products.length} / {categories.length}</b>
                 </button>
               </div>
 
@@ -553,7 +674,7 @@ export default function AdminApp() {
                 <section className="admin-card">
                   <div className="admin-card-head">
                     <h2>{a.recentOrders}</h2>
-                    <button type="button" className="link-button" onClick={() => setSection('orders')}>{a.viewAll} →</button>
+                    <button type="button" className="link-button admin-inline-btn" onClick={() => setSection('orders')}><span>{a.viewAll}</span><IconArrowRight size={14} /></button>
                   </div>
                   <div className="admin-filter-chips">
                     {[['all', a.all], ['pending', a.pending], ['done', a.done]].map(([id, label]) => (
@@ -565,7 +686,7 @@ export default function AdminApp() {
                 <section className="admin-card">
                   <div className="admin-card-head">
                     <h2>{a.recentBookings}</h2>
-                    <button type="button" className="link-button" onClick={() => setSection('bookings')}>{a.viewAll} →</button>
+                    <button type="button" className="link-button admin-inline-btn" onClick={() => setSection('bookings')}><span>{a.viewAll}</span><IconArrowRight size={14} /></button>
                   </div>
                   <div className="admin-filter-chips">
                     {[['all', a.all], ['proses', a.inProcess], ['terima', a.accepted]].map(([id, label]) => (
@@ -578,7 +699,7 @@ export default function AdminApp() {
               <section className="admin-card">
                 <div className="admin-card-head">
                   <h2>{a.recentActivity}</h2>
-                  <button type="button" className="link-button" onClick={() => setSection('activity')}>{a.viewAll} →</button>
+                  <button type="button" className="link-button admin-inline-btn" onClick={() => setSection('activity')}><span>{a.viewAll}</span><IconArrowRight size={14} /></button>
                 </div>
                 {activities.length ? (
                   <div className="admin-table">
@@ -600,10 +721,10 @@ export default function AdminApp() {
               <div className="admin-card">
                 <h2>{a.quickActions}</h2>
                 <div className="actions">
-                  <button type="button" className="btn btn-primary" onClick={() => setSection('products')}>+ {a.newProduct}</button>
-                  <button type="button" className="btn btn-quiet" onClick={() => setSection('categories')}>+ {a.newCategory}</button>
-                  <button type="button" className="btn btn-quiet" onClick={() => setSection('settings')}>{a.editProfile}</button>
-                  <button type="button" className="btn btn-quiet" onClick={handleManualSeatReset}>↻ {a.resetSeatsManual}</button>
+                  <button type="button" className="btn btn-primary admin-inline-btn" onClick={() => setSection('products')}><IconPlus size={15} /><span>{a.newProduct}</span></button>
+                  <button type="button" className="btn btn-quiet admin-inline-btn" onClick={() => setSection('categories')}><IconPlus size={15} /><span>{a.newCategory}</span></button>
+                  <button type="button" className="btn btn-quiet admin-inline-btn" onClick={() => setSection('settings')}><IconSettings size={15} /><span>{a.editProfile}</span></button>
+                  <button type="button" className="btn btn-quiet admin-inline-btn" onClick={handleManualSeatReset}><IconReset size={15} /><span>{a.resetSeatsManual}</span></button>
                 </div>
               </div>
             </>
@@ -665,12 +786,14 @@ export default function AdminApp() {
                     <p className="meta"><code>{tableOrderLink}</code></p>
                     <div className="actions">
                       {tableQrUrl && (
-                        <a href={tableQrUrl} download={`qr-meja-${qrTableNo || '1'}.png`} className="btn btn-primary btn-sm">
-                          {a.downloadQr}
+                        <a href={tableQrUrl} download={`qr-meja-${qrTableNo || '1'}.png`} className="btn btn-primary btn-sm admin-inline-btn">
+                          <IconDownload size={14} />
+                          <span>{a.downloadQr}</span>
                         </a>
                       )}
-                      <a href={tableOrderLink} target="_blank" rel="noreferrer" className="btn btn-quiet btn-sm">
-                        {a.openTableLink} ↗
+                      <a href={tableOrderLink} target="_blank" rel="noreferrer" className="btn btn-quiet btn-sm admin-inline-btn">
+                        <span>{a.openTableLink}</span>
+                        <IconExternalLink size={14} />
                       </a>
                     </div>
                   </div>
@@ -704,7 +827,7 @@ export default function AdminApp() {
                     ))}
                   </div>
                   <div className="admin-search-box">
-                    <span className="admin-search-icon" aria-hidden="true">⌕</span>
+                    <span className="admin-search-icon" aria-hidden="true"><IconSearch size={15} /></span>
                     <input
                       type="search"
                       value={orderSearch}
@@ -713,7 +836,7 @@ export default function AdminApp() {
                       aria-label={a.searchOrders}
                     />
                     {orderSearch && (
-                      <button type="button" className="admin-search-clear" onClick={() => setOrderSearch('')} aria-label={a.clearSearch}>×</button>
+                      <button type="button" className="admin-search-clear" onClick={() => setOrderSearch('')} aria-label={a.clearSearch}><IconClose size={12} /></button>
                     )}
                   </div>
                 </div>
@@ -735,8 +858,9 @@ export default function AdminApp() {
                   </p>
                 </div>
                 <div className="actions">
-                  <button type="button" className="btn btn-quiet btn-sm" onClick={handleManualSeatReset}>
-                    ↻ {a.resetSeatsManual}
+                  <button type="button" className="btn btn-quiet btn-sm admin-inline-btn" onClick={handleManualSeatReset}>
+                    <IconReset size={14} />
+                    <span>{a.resetSeatsManual}</span>
                   </button>
                   <button type="button" className="btn btn-quiet btn-sm" onClick={() => load(true)}>{a.refresh}</button>
                 </div>
@@ -785,7 +909,7 @@ export default function AdminApp() {
                     ))}
                   </div>
                   <div className="admin-search-box">
-                    <span className="admin-search-icon" aria-hidden="true">⌕</span>
+                    <span className="admin-search-icon" aria-hidden="true"><IconSearch size={15} /></span>
                     <input
                       type="search"
                       value={activitySearch}
@@ -794,7 +918,7 @@ export default function AdminApp() {
                       aria-label={a.searchActivity}
                     />
                     {activitySearch && (
-                      <button type="button" className="admin-search-clear" onClick={() => setActivitySearch('')} aria-label={a.clearSearch}>×</button>
+                      <button type="button" className="admin-search-clear" onClick={() => setActivitySearch('')} aria-label={a.clearSearch}><IconClose size={12} /></button>
                     )}
                   </div>
                 </div>
@@ -825,7 +949,7 @@ export default function AdminApp() {
               <section className="admin-card">
                 <div className="admin-card-head">
                   <h1 className="h2">{a.categories}</h1>
-                  <button type="button" className="btn btn-primary btn-sm" onClick={openNewCategory}>+ {a.newCategory}</button>
+                  <button type="button" className="btn btn-primary btn-sm admin-inline-btn" onClick={openNewCategory}><IconPlus size={14} /><span>{a.newCategory}</span></button>
                 </div>
                 <div className="admin-table">
                   {categories.map((row) => {
@@ -880,7 +1004,7 @@ export default function AdminApp() {
               <section className="admin-card">
                 <div className="admin-card-head">
                   <h1 className="h2">{a.products}</h1>
-                  <button type="button" className="btn btn-primary btn-sm" onClick={openNewProduct}>+ {a.newProduct}</button>
+                  <button type="button" className="btn btn-primary btn-sm admin-inline-btn" onClick={openNewProduct}><IconPlus size={14} /><span>{a.newProduct}</span></button>
                 </div>
                 <div className="admin-table">
                   {products.map((row, index) => {
